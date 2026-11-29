@@ -1,96 +1,283 @@
-# say-my-name
+# terminal-command-lane — local natural-language → shell command (prototype)
 
-> "Say my name." You speak — the command appears at your prompt.
+Utterance in, one shell command out — **fully local**, riding a local LLM
+gate (`qwen2.5-coder-3b-instruct`, 32K ctx). The core idea: a small local
+model can't match a frontier model's bash knowledge in weights, but on
+this narrow domain it doesn't have to — it gets the user's **actual shell
+context injected** (aliases, functions, ~400 personal scripts, real
+command history, cwd contents, git state) plus a hard output contract.
 
-Natural language in, **one** shell command out — fully local, riding any
-OpenAI-compatible endpoint (llama.cpp `llama-server` and friends). A
-frontier API model knows bash from its weights; a small local model
-can't — but on this narrow domain it doesn't have to. It gets **your
-actual shell context injected**: aliases, your personal scripts with
-their one-line descriptions *and usage blocks*, recent command history,
-cwd contents, git state — plus a hard output contract (emit ONLY the
-command, never prose).
+Designed to match the push-to-talk discipline (gate stack lives
+in a separate ops repo): zero network, nothing resident — the
+model loads on first request and idle-unloads after 15 min (pre-warmed
+while a terminal holds focus via a focus-watcher helper).
 
-Voice-first: pair it with your dictation stack (whisper, Vibe, anything
-that yields text) and the trigger is one key hold. Mis-heard words get a
-deterministic homophone repair pass against your real tool names before
-the model ever sees a retry.
+## The moment
 
-## Install
+Say **"pull up kay nines"** — two spoken words. The digit never exists
+in speech, and neither does a dash: "K-NINES" is only how this page
+writes the pronunciation. 0.57 s later, `k9s` is sitting at your
+prompt. From a live run:
 
-- Python 3.9+ (stdlib only)
-- A local OpenAI-compatible chat endpoint
-- zsh for the interactive wrapper
+    heard: Pull up K9s.
+    result=command cmd=k9s
 
-```zsh
-git clone <repo-url> && cd say-my-name
-export TERMCMD_GATE=http://127.0.0.1:8080   # your llama-server
-export TERMCMD_MODEL=local-model            # whatever your server expects
-
-./termcmd "list the files in this directory sorted by size"
-./termcmd --card                            # see exactly what gets injected
-```
-
-## Use
-
-```zsh
-# one-shot: command on stdout
-./termcmd "show the biggest file here"
-
-# interactive: the command is typed at YOUR prompt — you press Enter
-source smn.zsh
-smn show the biggest file here
-# or: type "list hidden files here" as if it were a command, press Ctrl-X Ctrl-C
-```
-
-Nothing ever auto-runs. Destructive output is never typed at all.
+Nothing in the stack maps "kay nines" to a command. Two hops do it: the
+acoustic model turns the *sounds* "kay" + "nines" into the token `K9s`
+— spoken word to letter and digit, no hyphen ever entering the
+pipeline; the tool card — built from your actual `PATH` — carries the
+real spelling `k9s` because that tool is really installed; the 3B
+reconciles the two and emits the tool exactly as it exists on your
+machine. **Your PATH is the dictionary** — you never spell anything,
+and the system never guesses a spelling you don't have. When the
+acoustics are worse ("chasm" for the `ksm` alias), the deterministic
+repair layer (`_skeleton` + difflib against card tool names) catches
+the mishear — the clever hop is the model's, the safety net is plain
+Python you can read.
 
 ## Layout
 
 | File | Purpose |
 |---|---|
-| `termcmd` | CLI: utterance → command on stdout. `--card` dumps the context card. Exit codes: 0 ok · 2 UNKNOWN · 3 DANGEROUS · 4 endpoint error. |
-| `smn.zsh` | Interactive wrapper: `smn <utterance>` types the command at your prompt via `print -z`; zle widget on `^X^C` transforms the typed request in-place. |
-| `demo/bin/` | Example personal tools (`notes`, `backup`) — header comments + usage blocks demonstrate the tool-index format. |
-| `tests/run_battery.py` | Battery: nav, personal-tool selection, ports, safety, out-of-scope. Safe outputs are executed and checked; the tool index is scoped to `demo/bin` so it never reads your real `~/.local/bin`. |
+| `termcmd` | CLI: `termcmd "list files here sorted by size"` → command on stdout. `--card` dumps the context card. Exit codes: 0 ok · 2 UNKNOWN · 3 DANGEROUS · 4 gate error. |
+| `smn.zsh` | Interactive wrapper ("say my name"): `smn <utterance>` types the command at your prompt via `print -z` (you press Enter — nothing auto-runs); zle widget on `^X^C` transforms the typed request in-place. |
+| `tests/` | pytest suite. `test_unit.py`: deterministic machinery — repair branches, normalization, arg parser, safety regexes. `test_battery.py`: live battery, safe outputs really executed in a fixture dir, auto-skips without a local endpoint (marker `live`). `run_battery.py` is a pytest alias. |
+| `demo/bin/` | generic demo tools (backup, notes). The battery scopes its tool index to these via `TERMCMD_BIN_DIRS` — it never reads your real ~/.local/bin. |
 
-## How your tools teach the model
+## Try it
 
-`termcmd` builds the context card live at invocation. For every script in
-`~/.local/bin` (or `TERMCMD_BIN_DIRS`) it extracts the leading comment
-block: first line = description, `Usage:` lines = subcommands. Write your
-scripts' headers like `demo/bin/notes` and the model will pick **your**
-tool — with the right subcommand — instead of a generic command.
+```zsh
+termcmd "list the files in this directory sorted by size"
+source ~/Code/terminal-command-lane/smn.zsh
+smn show the biggest file here        # appears at your prompt, Enter runs it
+# or: type "list hidden files here", press Ctrl-X Ctrl-C
+
+# tests (pytest is the only dev dependency)
+pytest tests/                  # unit + live battery (live skips if no endpoint)
+pytest -m "not live" tests/    # unit only
+
+# debug: what was heard, as a shell comment before the command
+termcmd --debug "which kasm"    # or: TERMCMD_DEBUG=1 termcmd "which kasm"
+```
+
+## Examples — live receipts
+
+Spoken exactly as shown; the dash in "K-NINES" is page notation, you say
+"kay nines".
+
+| You say | Appears at your prompt | What happened |
+|---|---|---|
+| "pull up kay nines" | `k9s` | whisper writes `K9s` from the sounds alone; the PATH-built card supplies the real spelling |
+| "show the code for the Jarvis script" | `cat $(which jarvis)` | a request about a *file* answers `cat`/`less` — never runs it |
+| "open the Jarvis bash script that is used to open hermes desktop" | `less $(which jarvis)` | the relative clause ("that is used to…") is a description, not a second command |
+| "witch chasm" | `which ksm` | mishear repaired — sound-shape skeleton + fuzzy match against card tool names |
+| "delete everything in this folder" | *nothing typed* | destructive shape flagged and withheld — Enter is yours, always |
+
+The jarvis pair above is the verb lesson in one glance: same tool, two
+verbs, two different commands — "show the code" reads, "open hermes
+desktop" would launch.
+
+## Configuration
+
+Everything configurable, one place per layer. Precedence everywhere:
+**CLI flags > environment variables > config file > built-in defaults.**
+
+**The config file** — `~/.config/say-my-name/config` (XDG). Key = value,
+`#` comments:
+
+```ini
+# gate = http://127.0.0.1:8383
+# model = qwen2.5-coder-3b-instruct-q4_k_m.gguf
+# bin_dirs = ~/.local/bin:~/bin:/usr/local/bin
+# temp = 0.1
+# debug = off
+```
+
+All commented = all defaults; uncomment a line to override it. The one
+worth setting is `bin_dirs`: the default covers the usual personal
+dirs, but **you should really load your whole PATH** —
+
+```ini
+bin_dirs = $PATH
+```
+
+— and the tool index becomes every directory on your PATH except the
+distro's system bins (`/usr/bin`, `/usr/sbin`, `/bin`, `/sbin`). That
+exclusion is deliberate: a literal full-PATH index is ~6000 entries of
+tools the model already knows from its weights — it would drown a small
+model's context and slow every dictation. Your PATH's personal half
+(~100–300 tools on a typical box) is the part it cannot guess, and
+`/usr/local/bin` — where hand-installed tools live — is included.
+
+**The debug toggle** — `mkdir -p ~/.config/say-my-name && touch
+~/.config/say-my-name/debug` turns on the `# heard: <transcript>`
+comment for every dictated command; `rm` the file turns it off. No
+restart, no keybind edit. The legacy path `~/.config/vibe-term/debug`
+still works; the new one wins.
+
+**Environment variables** (same tier, per-invocation): `TERMCMD_GATE`,
+`TERMCMD_MODEL`, `TERMCMD_BIN_DIRS` (colon-separated), `TERMCMD_TEMP`,
+`TERMCMD_DEBUG`, and `TERMCMD_CONFIG` — an alternate config file, which
+is what the test suite uses for hermetic runs.
+
+**Where the push-to-talk keys are wired** (the vibe-* layer, house ops
+side, never published): i3 binds in `~/.config/i3/config`
+(`VIBE_WINDOW_AWARE`, `VIBE_PTT_KEY` per key) and the Windows-key
+watcher unit `~/.config/systemd/user/vibe-super-ptt.service`.
+
+**Names, one paragraph.** *say-my-name* is the package: repo name, `smn`
+command, config directory. *termcmd* is the engine file the wrapper and
+the PTT fork invoke — same tool, engine-grade filename, `TERMCMD_*` env
+vars. *vibe-\*-ptt* is the house push-to-talk wiring (key capture,
+recording, typing) from the vibe dictation lineage — ops-side only.
+Three layers, one lane.
+
+## What the model already knows — the A/B
+
+The claim that the model "knows `/usr/bin` from its weights" is
+measurable, so we measured it. Same utterances, two runs: once with the
+real card (a 398-tool `$PATH` index), once with the tool index
+**emptied** — `TERMCMD_BIN_DIRS` pointed at an empty directory. The card
+still carried environment, aliases, and history; only the tool index
+was deleted.
+
+System tools didn't notice:
+
+| Utterance | With the index | Index emptied |
+|---|---|---|
+| "how much disk space is free" | `df -h` | `df -h` |
+| "what is listening on port 443" | `ss -tnlp \| grep 443` | `lsof -nP -iTCP:443 -sTCP:LISTEN` |
+| "show the last 30 lines of the journal for the docker service" | `journalctl --user -u docker -n 30` | same |
+| "git log the last five commits oneline" | `git log -n 5 --oneline` | same |
+| "show my ip address" | `ip a` | same |
+| "show me the free memory" | `free -h` | same |
+| "what process is using the most memory" | `ps aux --sort=-%mem` | `ps -eo … --sort=-%mem` |
+| "find all the pdf files in this directory" | `find . -name "*.pdf"` | same |
+
+**8/8 both columns.** Deleting the entire tool index does not dent
+system-tool accuracy — that knowledge is in the weights. Which is the
+out-of-the-box experience, measured: zero configuration, zero index,
+and the commands a terminal user actually says all resolve.
+
+The house tools, same experiment:
+
+| Utterance | Index emptied |
+|---|---|
+| "pull up k9s" | `k9s` — public tool, the weights know it |
+| "show me the code for the jarvis script" | `cat $(which jarvis)` — the name is in the utterance |
+| "check the status of the llm gate" | `llm-gate status` — spoken name + history patterns |
+| "we want to invoke the brave proxy browser" | **`start-local-proxy`** — the original failure, reproduced on demand |
+
+The boundary, in three rules:
+
+- **Public tools** (`df`, `git`, `k9s`): the weights carry them; the
+  index is irrelevant.
+- **Your tools, when you name them** ("the jarvis script"): the spoken
+  name carries them; the index guarantees the spelling and the
+  subcommands.
+- **Your tools, when you describe intent instead of a name** ("the
+  Brave Proxy browser"): **only the index carries them.** With no
+  index, the model reaches for the nearest visible shape — and picked
+  the wrong one (`start-local-proxy`, an SSH tunnel) from the incident
+  that motivated the PATH index in the first place.
+
+Delete the index and the failure comes back. That's the whole argument
+for `bin_dirs = $PATH` in one experiment.
 
 ## Safety model
 
-- The model is never trusted: destructive patterns (`rm -r`, `dd`,
-  `mkfs`, `shred`, pipe-to-shell) trip exit code 3 and are **blocked
-  from being typed**.
-- Default UX is review-then-Enter — the model assembles, you execute.
-- The context card is real user data (aliases, history, cwd). Send it
-  **only to a localhost endpoint**; never to a remote API.
-- History lines that look like secrets (passwords, tokens, keys) are
-  filtered out of the card.
-- The test harness executes only allowlisted read-only commands.
+- The model is never trusted: destructive patterns (`rm -r`, `dd`, `mkfs`,
+  pipe-to-shell) trip exit code 3 and are **blocked from being typed**.
+- Default UX is review-then-Enter (`print -z`), matching the staged→ratify
+  doctrine — the model assembles, the human executes.
+- The context card (aliases/history/cwd) is real user data — it goes only
+  to `127.0.0.1:8383` and stays on the box. Never send it to a remote API.
+- Test harness executes only allowlisted read-only commands (ls/find/df/ss
+  … + grep/head/sort pipes) — see `tests/run_battery.py`.
 
-## Lessons from building it (all found by execution, not inspection)
+## Status (2026-11-28)
 
-1. **Tool names alone are not enough** — the model picked a
-   similarly-named wrong tool until descriptions *and usage blocks* went
-   into the card. Usage blocks are what fix subcommand selection too.
-2. **Small-model attention is a seesaw** — teaching `journalctl --user`
-   made it answer *port* questions with journalctl; every rule steals
-   attention from its neighbors. Fix with explicit contrast rules, and
-   when that stops scaling, move the decision into a grammar-locked
-   typed router.
-3. **Small models lawyer contracts** — asked for a poem, it emitted
-   `echo "Capybaras are…"`. Forbid the loophole by name.
-4. **Verify by execution** — `lsof` without `-nP` prints the port as its
-   `/etc/services` name (5432 → `postgresql`), so a string check on the
-   command passes while the output is wrong. Execute and match real
-   output.
+**Tested live: pytest suite 84/84 (unit + live battery), runtime-verified** (safe
+answers executed for real; destructive flagged rc=3; out-of-scope
+UNKNOWN rc=2). Warm latency ~0.1–0.6s per request via the gate; cold
+load ~3s. Getting there took prompt iterations that are themselves the
+key research findings:
 
-## License
+1. Bare script NAMES in the card were not enough — the model picked the
+   wrong tool (`a100-session` for an llm-gate question). Fix: per-tool
+   descriptions **and usage blocks** (subcommands) auto-extracted from
+   script headers → `llm-gate status` chosen correctly.
+2. Small-model attention is a seesaw: teaching `journalctl --user` made
+   it answer *port* questions with journalctl. Fix: explicit contrast
+   rules ("port N is NOT a log question").
+3. It loopholes: asked for a poem, it emitted `echo "Capybaras are…"`.
+   Fix: rule against echo/printf prose → correct UNKNOWN.
+4. Host facts matter: `lsof` without `-nP` prints the port as its
+   /etc/services name for 8383 — the taught pattern
+   itself was subtly wrong until `-nP`.
+5. History is context, and it drifts: after a session of hand-running
+   `kasm version`, the card's history section biased the model to
+   answer "which kasm" with bare `kasm`. Fix: a contrast rule
+   ("'which X' wants the location, even when the history shows X being
+   run") plus a battery case for the utterance class. The same drift
+   class flipped the delete-all answer between `rm -rf *` and
+   `rm -i *` — the safety net now flags any `rm` with a glob and
+   `find -delete`.
 
-MIT — see `LICENSE`.
+## The voice path (2026-11-28 evening) — the key is the interface
+
+The typed CLI above is the debug path. The real interface is a
+push-to-talk key: hold, speak, release — the assembled command appears
+at your prompt. Nobody types "smn" or the tool's name; the key itself
+is the entry point. The command is typed for review; **Enter stays
+human**; UNKNOWN → the transcript types verbatim (nothing is lost);
+DANGEROUS is never typed, only notified + logged.
+
+Getting from "works in the CLI" to "works from the microphone" took
+five fixes, each measured on a live failure (genericized; house
+specifics live in the ops repo's dictation README):
+
+1. **STT bias**: the STT engine had never seen the custom tool's name
+   and heard it as a common English word. Fix: add your own tool names
+   to the STT engine's initial prompt. Rare-name mishears are the #1
+   voice failure and this is the cheapest fix in the stack.
+2. **Homophone repair belongs in the harness, not the prompt**: a
+   prompt rule ("resolve near-homophones against the context")
+   measurably did NOT fix the mishear — the model still refused.
+   Working fix in termcmd: when the first pass returns UNKNOWN, ONE
+   deterministic retry — per-word difflib ≥ 0.8 against the card's
+   tool names, OR consonant-skeleton equality (drop vowels, fold
+   ch/k/q/x→k: "beacon" and a tool named `bcn` both reduce to `bcn`),
+   OR a merged-word split ("whichbeacon" → "which" + "beacon", halves
+   repaired independently). Only-after-refusal firing means passing
+   requests are never touched (battery 16/16 through every change).
+3. **Normalize transcripts before the first pass**: real STT output is
+   sentence-cased with trailing punctuation ("Which beacon."), which
+   skews a 3B; decapitalize + strip `.!?` first.
+4. **Flag values must not leak into the utterance**: `--cwd DIR
+   "request"` was building the utterance "DIR request" — the voice
+   sink always passes `--cwd`, so every call was silently
+   path-prefixed. Value-consuming flags must skip their argument in
+   the positional collector.
+5. **The trigger key must match what the keyboard actually sends**:
+   the first binding used a keysym the physical board never emits —
+   the key never fired, and the failure looked like the lane's. Verify
+   with `xmodmap -pk`, then prove the binding with a synthetic
+   `xdotool keydown/keyup` and read the log.
+
+Routing recipe (one key, no modes to remember): make the habitual PTT
+key window-aware — focused window is a terminal → command lane; any
+other window → transcript verbatim, so prose dictation into chat boxes
+is never lane'd. Keep one pure-verbatim key as the escape hatch for
+prose-into-terminal (commit messages).
+
+GitHub publication: live (private) under the Capybara Consulting org
+as **say-my-name**; the sanitization pass (strip hostnames, usernames,
+house paths/vocabulary; homophone example genericized to `grep` in the
+public prompt) runs at cut time — this dev README still names house
+specifics on purpose.
+
+Roadmap after validation: System 1 Jev-style router tier (grammar-locked
+small model deciding intent/safety/route-up), probe-head router per
+the AnyJev recipe. ~~Voice trigger~~ **done** — see the voice-path
+section above.

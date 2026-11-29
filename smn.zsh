@@ -1,5 +1,5 @@
 # smn — interactive zsh wrapper for termcmd ("say my name").
-# Source this from ~/.zshrc:  source /path/to/say-my-name/smn.zsh
+# Source this from ~/.zshrc:  source ~/Code/terminal-command-lane/smn.zsh
 #
 # Usage:
 #   smn list the files here sorted by size     -> command typed at your

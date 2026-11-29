@@ -1,29 +1,37 @@
 #!/usr/bin/env python3
 """termcmd — natural language -> ONE shell command, fully local.
 
-The command assembler behind say-my-name. Calls any local OpenAI-compatible
-server (llama.cpp llama-server and friends) with a live context card of
-YOUR shell (aliases, a tool index with one-line descriptions and usage
-blocks, recent history, cwd, git state) so a small local model can
-assemble commands with your actual tooling in scope. Context never leaves
-the machine: point TERMCMD_GATE at a localhost endpoint only.
+The command assembler behind say-my-name. Calls a local OpenAI-compatible
+endpoint (a local LLM gate running qwen2.5-coder-3b-instruct) with a live
+context card of YOUR shell (aliases, a tool index with one-line
+descriptions and usage blocks, recent history, cwd, git state) so a small
+local model can assemble commands with your actual tooling in scope.
+Context never leaves the machine: the endpoint is 127.0.0.1.
 
 Usage:
   termcmd "list the files in this directory sorted by size"
   termcmd --card                 dump the context card and exit
   termcmd --cwd DIR              pretend cwd is DIR (card + defaults)
-  termcmd --model KEY            model name for the endpoint
-  termcmd --gate URL             endpoint base URL (default http://127.0.0.1:8080)
+  termcmd --model NAME           model name for the endpoint
+  termcmd --gate URL             endpoint base URL (default http://127.0.0.1:8383)
   termcmd --temp T               sampling temperature (default 0.1)
+  termcmd --debug                print '# heard: <transcript>' before the command
 
 Environment:
   TERMCMD_GATE            endpoint base URL (same as --gate)
-  TERMCMD_MODEL           model name (some servers validate this)
-  TERMCMD_BIN_DIRS        colon-separated tool dirs (default ~/.local/bin:~/bin)
+  TERMCMD_MODEL           model name (default qwen2.5-coder-3b-instruct-q4_k_m.gguf)
+  TERMCMD_BIN_DIRS        colon-separated tool dirs (default ~/.local/bin:~/bin:/usr/local/bin;
+                          the special value $PATH loads every PATH dir except system bins)
   TERMCMD_ALIASES         live alias/function dump from your shell wrapper
+  TERMCMD_DEBUG           1/true/yes — same as --debug
+  TERMCMD_CONFIG          alternate config file (default ~/.config/say-my-name/config)
+
+Config file (~/.config/say-my-name/config, key = value, '#' comments —
+XDG): gate, model, bin_dirs, temp, debug. Precedence: CLI flags >
+environment variables > config file > built-in defaults.
 
 Exit codes: 0 ok (command on stdout, latency on stderr) · 2 UNKNOWN ·
-3 DANGEROUS (flagged; printed, never auto-typed) · 4 endpoint/model error.
+3 DANGEROUS (flagged; printed, never auto-typed) · 4 gate/model error.
 
 Interactive zsh wrapper `smn` (smn.zsh) types the result at your prompt via
 print -z for you to review and Enter — nothing ever auto-runs.
@@ -39,13 +47,78 @@ import time
 import urllib.error
 import urllib.request
 
+DEFAULT_GATE = "http://127.0.0.1:8383"
+DEFAULT_MODEL = "qwen2.5-coder-3b-instruct-q4_k_m.gguf"
 HIST = os.path.expanduser("~/.zsh_history")
 ZSHRC = os.path.expanduser("~/.zshrc")
+
+
+def bin_dirs():
+    """Tool directories for the card's tool index, in priority order:
+    TERMCMD_BIN_DIRS (colon-separated, ~ expanded) > the config file's
+    bin_dirs > defaults. The special value $PATH (also: path, auto —
+    useful in the config file, where no shell expansion happens)
+    resolves to every PATH directory except the distro's system bins:
+    all of YOUR scripts, none of the ~6000-entry coreutils noise the
+    model already knows from training."""
+    raw = os.environ.get("TERMCMD_BIN_DIRS") or load_config().get("bin_dirs")
+    if raw:
+        if raw.strip().lower() in ("$path", "path", "auto"):
+            return [d for d in _path_dirs() if d not in SYSTEM_BIN_DIRS]
+        return [os.path.expanduser(d) for d in raw.split(":") if d]
+    return [os.path.expanduser("~/.local/bin"),
+            os.path.expanduser("~/bin"),
+            "/usr/local/bin"]
+
+
+# Excluded from the $PATH keyword: their contents are what the model
+# already knows from its weights, and a literal full-PATH index would
+# blow a small model's context budget. /usr/local/bin is NOT excluded —
+# that's where hand-installed tools live.
+SYSTEM_BIN_DIRS = {"/usr/bin", "/usr/sbin", "/bin", "/sbin"}
+
+
+def _path_dirs():
+    """The live PATH, order-preserved, deduped, existing dirs only."""
+    out = []
+    for d in os.environ.get("PATH", "").split(":"):
+        if d and d not in out and os.path.isdir(d):
+            out.append(d)
+    return out
+
+
+CONFIG_KEYS = ("gate", "model", "bin_dirs", "temp", "debug")
+
+
+def config_path():
+    return os.environ.get(
+        "TERMCMD_CONFIG",
+        os.path.expanduser("~/.config/say-my-name/config"))
+
+
+def load_config():
+    """Read ~/.config/say-my-name/config (or TERMCMD_CONFIG): key = value
+    lines, '#' comments, unknown keys ignored, missing file = {}."""
+    cfg = {}
+    try:
+        with open(config_path(), errors="replace") as f:
+            for line in f:
+                line = line.split("#", 1)[0].strip()
+                if not line or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip().lower()
+                if k in CONFIG_KEYS:
+                    cfg[k] = v.strip()
+    except OSError:
+        pass
+    return cfg
 
 # Safety net: patterns that must never be auto-typed at a prompt without
 # explicit human review. The local model is NOT trusted with these.
 DANGEROUS = re.compile(
-    r"(\brm\s+(-[a-zA-Z]*[rRf][a-zA-Z]*\s*)+|\bdd\b|\bmkfs\b|\bshred\b|"
+    r"(\brm\s+(-[a-zA-Z]*[rRf][a-zA-Z]*\s*)+|\brm\s[^|;&]*[*?]|\bfind\b[^|;&]*-delete|"
+    r"\bdd\b|\bmkfs\b|\bshred\b|"
     r">\s*/dev/(sd|nvme)|chmod\s+-R\s+0+|curl[^|]*\|\s*(ba)?sh|"
     r"wget[^|]*\|\s*(ba)?sh|forkbomb|:\(\)\{)",
     re.IGNORECASE)
@@ -65,17 +138,31 @@ SYSTEM = (
     "substitute a generic command for an available personal tool.\n"
     "- The request may be a mis-heard voice transcription: when a word is "
     "a near-homophone or typo of a tool or command named in the context "
-    "(e.g. 'grape' for the grep tool), use the context's real name.\n"
+    "(e.g. 'chasm' for the kasm tool), use the context's real name.\n"
     "- Prefer the shell's own sorting/filtering flags over post-filtering.\n"
     "- Try hard to answer with one command. Output UNKNOWN only for "
     "non-terminal work (prose, poems, world knowledge) or genuinely "
     "multi-step workflows. NEVER satisfy such requests with echo/printf/"
     "here-docs — generating prose is out of scope, answer UNKNOWN.\n"
-    "- The user's personal services may be systemd USER units: journalctl "
-    "on them REQUIRES --user (journalctl --user -u NAME -n 30); without "
-    "it the system journal may have no such unit and the command fails.\n"
+    "- The user's personal services are systemd USER units: journalctl on "
+    "them REQUIRES --user (journalctl --user -u NAME -n 30); without it "
+    "the system journal has no such unit and the command fails.\n"
     "- 'What is listening on port N' is NOT a log question: use "
     "lsof -nP -iTCP:PORT -sTCP:LISTEN or ss — never journalctl.\n"
+    "- 'which X' / 'where is X' / 'is X installed' asks for the tool's "
+    "LOCATION: answer `which X` — even when the history shows X being "
+    "run.\n"
+    "- When the request NAMES a tool ('the jarvis script', 'run X'), "
+    "resolve exactly that tool from the index: match the spoken name, "
+    "ignore file extensions and usage-block noise, never substitute a "
+    "different tool with a similar role. The VERB and its direct object "
+    "then decide the action: 'open/show/read/edit the X script' means "
+    "VIEW the file — `less $(which X)` or `cat $(which X)` — not run "
+    "it. A relative clause describing the script ('the jarvis script "
+    "THAT IS USED TO open hermes desktop') is a DESCRIPTION of the "
+    "file, never a second command: the object of 'open' is the script, "
+    "so view it. Only 'run/start X' or 'open X' where X is itself the "
+    "application ('open hermes desktop') invokes.\n"
     "- Destructive requests: output the command anyway; the harness "
     "reviews it before it is ever shown.\n"
     "Patterns that work well:\n"
@@ -93,15 +180,6 @@ def sh(cmd, cwd=None, timeout=10):
                               timeout=timeout, cwd=cwd).stdout.strip()
     except Exception:
         return ""
-
-
-def bin_dirs():
-    """Tool directories for the card's tool index. TERMCMD_BIN_DIRS
-    overrides (colon-separated) so tests and demos can scope the index."""
-    env = os.environ.get("TERMCMD_BIN_DIRS")
-    if env:
-        return [d for d in env.split(":") if d]
-    return [os.path.expanduser("~/.local/bin"), os.path.expanduser("~/bin")]
 
 
 def tool_description(path):
@@ -127,6 +205,8 @@ def tool_description(path):
         text = stripped.lstrip("#").strip()
         if not text:
             continue
+        if re.fullmatch(r"[=\-_*~>.]{3,}", text):
+            continue  # box-drawing decoration, not a description
         if not desc:
             desc = text[:90]
         if text.lower().startswith("usage"):
@@ -204,10 +284,18 @@ COMMON = {"which", "grep", "find", "kill", "cat", "tail", "head", "less",
           "uniq", "wc", "sed", "awk", "ps", "free", "ip", "ss", "man"}
 
 
+def _normalize(utterance):
+    """Voice transcripts arrive sentence-cased with trailing punctuation;
+    normalize so the model and the repair pass see the raw words."""
+    utterance = re.sub(r"[.!?]+$", "", utterance).strip()
+    if len(utterance) > 1 and utterance[:1].isupper() and utterance[1:2].islower():
+        utterance = utterance[0].lower() + utterance[1:]
+    return utterance
+
+
 def _skeleton(w):
     """Consonant skeleton for phonetic comparison: drop vowels, fold the
-    common digraphs ('kitten' and 'cotton' style near-misses reduce to
-    the same skeleton)."""
+    common digraphs (chasm and kasm both reduce to 'ksm')."""
     w = re.sub(r"[^a-z]", "", w.lower())
     w = (w.replace("ph", "f").replace("gh", "")
          .replace("ck", "k").replace("ch", "k").replace("q", "k")
@@ -217,9 +305,9 @@ def _skeleton(w):
 
 def _repair_word(bare, candidates, cand_skel):
     """Best candidate match for one word, or None: difflib >= 0.8, then
-    consonant-skeleton equality, then a merged-word split (transcribers
-    merge "which grep" into "whichgrep" — accept any split whose two
-    halves each independently repair)."""
+    consonant-skeleton equality, then a merged-word split (whisper merges
+    "which kasm" into "witchchasm" — accept any split whose two halves
+    each independently repair)."""
     if bare in candidates:
         return bare
     m = difflib.get_close_matches(bare, candidates, n=1, cutoff=0.8)
@@ -243,8 +331,8 @@ def _repair_word(bare, candidates, cand_skel):
 def homophone_repair(utterance, card):
     """Deterministic second chance for mis-heard voice transcripts: swap any
     word that closely resembles a context-card tool name (or a common shell
-    word) for the real name, and split words the transcriber merged. Only
-    ever applied to an utterance the model already refused (UNKNOWN), so
+    word) for the real name, and split words whisper merged. Only ever
+    applied to an utterance the model already refused (UNKNOWN), so
     well-formed requests are never touched."""
     candidates = set(COMMON)
     for line in card.splitlines():
@@ -265,8 +353,9 @@ def homophone_repair(utterance, card):
 
 
 def call(utterance, card, temp=0.1):
-    gate = os.environ.get("TERMCMD_GATE", "http://127.0.0.1:8080")
-    model = os.environ.get("TERMCMD_MODEL", "local-model")
+    cfg = load_config()
+    gate = os.environ.get("TERMCMD_GATE") or cfg.get("gate") or DEFAULT_GATE
+    model = os.environ.get("TERMCMD_MODEL") or cfg.get("model") or DEFAULT_MODEL
     body = {
         "model": model, "temperature": temp, "max_tokens": 120,
         "messages": [
@@ -291,23 +380,35 @@ def call(utterance, card, temp=0.1):
     return clean(text), dt
 
 
-def main():
-    args = sys.argv[1:]
-    flags = {"--card": False}
+VALUE_FLAGS = ("--cwd", "--model", "--gate", "--temp")
+
+
+def parse_args(argv):
+    """Split argv into (flags, env_updates, positionals). Value-consuming
+    flags skip their argument so it never leaks into the utterance."""
+    flags = {"--card": False, "--debug": False}
+    env_updates = {}
     pos = []
     i = 0
-    while i < len(args):
-        a = args[i]
+    while i < len(argv):
+        a = argv[i]
         if a in flags:
             flags[a] = True
-        elif a in ("--cwd", "--model", "--gate", "--temp"):
-            if i + 1 < len(args):
-                os.environ["TERMCMD_" + a[2:].upper()] = args[i + 1]
+        elif a in VALUE_FLAGS:
+            if i + 1 < len(argv):
+                env_updates["TERMCMD_" + a[2:].upper()] = argv[i + 1]
                 i += 1  # consume the value; it must NOT enter the utterance
         else:
             pos.append(a)
         i += 1
-    temp = float(os.environ.get("TERMCMD_TEMP", "0.1"))
+    return flags, env_updates, pos
+
+
+def main():
+    flags, env_updates, pos = parse_args(sys.argv[1:])
+    os.environ.update(env_updates)
+    cfg = load_config()
+    temp = float(os.environ.get("TERMCMD_TEMP") or cfg.get("temp") or "0.1")
     cwd = os.environ.get("TERMCMD_CWD", os.getcwd())
 
     card = build_card(cwd)
@@ -317,12 +418,15 @@ def main():
     if not pos:
         print(__doc__)
         sys.exit(1)
-    utterance = " ".join(pos)
-    # voice transcripts arrive sentence-cased with trailing punctuation;
-    # normalize so the model and the repair pass see the raw words
-    utterance = re.sub(r"[.!?]+$", "", utterance).strip()
-    if len(utterance) > 1 and utterance[:1].isupper() and utterance[1:2].islower():
-        utterance = utterance[0].lower() + utterance[1:]
+    raw = " ".join(pos)
+    debug = (flags["--debug"]
+             or os.environ.get("TERMCMD_DEBUG", "") in ("1", "true", "yes")
+             or cfg.get("debug", "").lower() in ("1", "true", "yes", "on"))
+    if debug and raw:
+        # verbatim transcript as a shell comment: the whole stdout stays
+        # a valid script, and the PTT sink types it before the command
+        print("# heard: %s" % raw)
+    utterance = _normalize(raw)
 
     cmd, dt = call(utterance, card, temp)
     if cmd.upper().startswith("UNKNOWN"):
@@ -343,7 +447,8 @@ def main():
         sys.stderr.write("DANGEROUS (not typed automatically)\n")
         sys.exit(3)
     print(cmd)
-    sys.stderr.write("(%.1fs)\n" % dt)
+    sys.stderr.write("(%.1fs via %s)\n" % (
+        dt, os.environ.get("TERMCMD_MODEL") or cfg.get("model") or DEFAULT_MODEL))
 
 
 if __name__ == "__main__":
