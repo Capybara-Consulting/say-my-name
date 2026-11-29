@@ -139,6 +139,28 @@ vars. *vibe-\*-ptt* is the house push-to-talk wiring (key capture,
 recording, typing) from the vibe dictation lineage — ops-side only.
 Three layers, one lane.
 
+## Portability
+
+**The engine runs anywhere Python 3 does — and pulls in nothing.**
+`termcmd` is one stdlib-only file: no pip, no venv, no dependency
+resolution. The Python installation pain people remember is packaging
+pain, and none of it applies — `python3 termcmd "..."` just works on
+any mainstream distro. The context card is built at call time from
+YOUR machine (PATH tools, shell history, aliases, cwd, git state), so
+nothing about the author's setup is baked in: different terminal
+layout, different history — different card, same engine.
+
+**The machine-specific part is the wiring, and it isn't shipped.**
+The receipts in this README were captured through X11 + i3 + zsh:
+whisper for STT, xdotool to type. On Wayland, swap the typing layer
+for `wtype` or `ydotool`; on another shell, skip `smn.zsh` and call
+`termcmd` directly. The contract is one text string in, one command
+out — any STT front-end and any hotkey daemon can drive it.
+
+**Out of the box you get** the engine, the zsh wrapper, and about a
+minute of config. The mic-to-typing loop is reference wiring, not a
+turnkey app — bring your own front-end.
+
 ## What the model already knows — the A/B
 
 The claim that the model "knows `/usr/bin` from its weights" is
