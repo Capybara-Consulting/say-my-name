@@ -1,0 +1,6 @@
+#!/bin/sh
+# smn — say my name: one utterance in, one shell command out (CLI form).
+# Thin launcher for the engine next to it; TERMCMD_* env vars configure
+# the engine, ~/.config/say-my-name/config is its config home.
+# Interactive zsh users: source smn.zsh for the typed-at-prompt version.
+exec python3 "$(dirname -- "$0")/termcmd" "$@"

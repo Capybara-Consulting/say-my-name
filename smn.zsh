@@ -17,10 +17,10 @@ smn() {
   rc=$?
   case $rc in
     0) print -z -- "$out" ;;
-    2) echo "termcmd: UNKNOWN — not a single terminal command" ;;
-    3) echo "termcmd: DANGEROUS, not typing this — review manually:" \
+    2) echo "smn: UNKNOWN — not a single terminal command" ;;
+    3) echo "smn: DANGEROUS, not typing this — review manually:" \
         && echo "  $out" ;;
-    *) echo "termcmd: error (gate/model) — see termcmd stderr" ;;
+    *) echo "smn: engine error (gate/model) — see engine stderr" ;;
   esac
   return $rc
 }

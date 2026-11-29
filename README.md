@@ -47,7 +47,7 @@ Python you can read.
 ## Try it
 
 ```zsh
-termcmd "list the files in this directory sorted by size"
+./smn "list the files in this directory sorted by size"
 source ~/say-my-name/smn.zsh
 smn show the biggest file here        # appears at your prompt, Enter runs it
 # or: type "list hidden files here", press Ctrl-X Ctrl-C
@@ -57,7 +57,7 @@ pytest tests/                  # unit + live battery (live skips if no endpoint)
 pytest -m "not live" tests/    # unit only
 
 # debug: what was heard, as a shell comment before the command
-termcmd --debug "which kasm"    # or: TERMCMD_DEBUG=1 termcmd "which kasm"
+./smn --debug "which kasm"     # or: TERMCMD_DEBUG=1 ./smn "which kasm"
 ```
 
 ## Examples — live receipts
@@ -132,20 +132,23 @@ side, never published): i3 binds in `~/.config/i3/config`
 (`VIBE_WINDOW_AWARE`, `VIBE_PTT_KEY` per key) and the Windows-key
 watcher unit `~/.config/systemd/user/vibe-super-ptt.service`.
 
-**Names, one paragraph.** *say-my-name* is the package: repo name, `smn`
-command, config directory. *termcmd* is the engine file the wrapper and
-the PTT fork invoke — same tool, engine-grade filename, `TERMCMD_*` env
-vars. *vibe-\*-ptt* is the house push-to-talk wiring (key capture,
-recording, typing) from the vibe dictation lineage — ops-side only.
-Three layers, one lane.
+**Names, one paragraph.** *say-my-name* is the package: repo name and
+config directory. *smn* is the command — the executable in the repo
+root (one-shot: prints the command; scripts and any shell can call
+it), and, once you source `smn.zsh`, the interactive zsh function
+that types the command at your prompt and binds ^X^C. *termcmd* is
+the engine file those invoke — an implementation detail you never
+type; its knobs are the `TERMCMD_*` env vars. *vibe-\*-ptt* is the
+house push-to-talk wiring (key capture, recording, typing) from the
+vibe dictation lineage — ops-side only. Three layers, one lane.
 
 ## Portability
 
 **The engine runs anywhere Python 3 does — and pulls in nothing.**
-`termcmd` is one stdlib-only file: no pip, no venv, no dependency
-resolution. The Python installation pain people remember is packaging
-pain, and none of it applies — `python3 termcmd "..."` just works on
-any mainstream distro. The context card is built at call time from
+`smn` is a one-line launcher over a single stdlib-only engine: no pip,
+no venv, no dependency resolution. The Python installation pain people
+remember is packaging pain, and none of it applies — `smn "..."` just
+works on any mainstream distro. The context card is built at call time from
 YOUR machine (PATH tools, shell history, aliases, cwd, git state), so
 nothing about the author's setup is baked in: different terminal
 layout, different history — different card, same engine.
