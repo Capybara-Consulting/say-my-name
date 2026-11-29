@@ -30,7 +30,7 @@ real spelling `k9s` because that tool is really installed; the 3B
 reconciles the two and emits the tool exactly as it exists on your
 machine. **Your PATH is the dictionary** — you never spell anything,
 and the system never guesses a spelling you don't have. When the
-acoustics are worse ("chasm" for the `ksm` alias), the deterministic
+acoustics are worse ("chasm" for the `kasm` tool), the deterministic
 repair layer (`_skeleton` + difflib against card tool names) catches
 the mishear — the clever hop is the model's, the safety net is plain
 Python you can read.
@@ -70,12 +70,19 @@ Spoken exactly as shown; the dash in "K-NINES" is page notation, you say
 | "pull up kay nines" | `k9s` | whisper writes `K9s` from the sounds alone; the PATH-built card supplies the real spelling |
 | "show the code for the Jarvis script" | `cat $(which jarvis)` | a request about a *file* answers `cat`/`less` — never runs it |
 | "open the Jarvis bash script that is used to open hermes desktop" | `less $(which jarvis)` | the relative clause ("that is used to…") is a description, not a second command |
-| "witch chasm" | `which ksm` | mishear repaired — sound-shape skeleton + fuzzy match against card tool names |
+| "witch chasm" | `which kasm` | mishear repaired — sound-shape skeleton + fuzzy match against card tool names |
 | "delete everything in this folder" | *nothing typed* | destructive shape flagged and withheld — Enter is yours, always |
 
 The jarvis pair above is the verb lesson in one glance: same tool, two
 verbs, two different commands — "show the code" reads, "open hermes
 desktop" would launch.
+
+**Tools in these receipts.** [k9s](https://k9scli.io)
+([GitHub](https://github.com/derailed/k9s)) — the Kubernetes TUI — and
+[Kasm Workspaces](https://kasmweb.com)
+([GitHub](https://github.com/kasmtech)) — container-per-browser sessions.
+Both are exactly why this project exists: short, unguessable names you
+say constantly and can't afford to mistype.
 
 ## Configuration
 
