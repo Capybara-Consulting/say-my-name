@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+"""termcmd — natural language -> ONE shell command, fully local.
+
+The command assembler behind say-my-name. Calls any local OpenAI-compatible
+server (llama.cpp llama-server and friends) with a live context card of
+YOUR shell (aliases, a tool index with one-line descriptions and usage
+blocks, recent history, cwd, git state) so a small local model can
+assemble commands with your actual tooling in scope. Context never leaves
+the machine: point TERMCMD_GATE at a localhost endpoint only.
+
+Usage:
+  termcmd "list the files in this directory sorted by size"
+  termcmd --card                 dump the context card and exit
+  termcmd --cwd DIR              pretend cwd is DIR (card + defaults)
+  termcmd --model KEY            model name for the endpoint
+  termcmd --gate URL             endpoint base URL (default http://127.0.0.1:8080)
+  termcmd --temp T               sampling temperature (default 0.1)
+
+Environment:
+  TERMCMD_GATE            endpoint base URL (same as --gate)
+  TERMCMD_MODEL           model name (some servers validate this)
+  TERMCMD_BIN_DIRS        colon-separated tool dirs (default ~/.local/bin:~/bin)
+  TERMCMD_ALIASES         live alias/function dump from your shell wrapper
+
+Exit codes: 0 ok (command on stdout, latency on stderr) · 2 UNKNOWN ·
+3 DANGEROUS (flagged; printed, never auto-typed) · 4 endpoint/model error.
+
+Interactive zsh wrapper `smn` (smn.zsh) types the result at your prompt via
+print -z for you to review and Enter — nothing ever auto-runs.
+"""
+import difflib
+import json
+import os
+import re
+import string
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+HIST = os.path.expanduser("~/.zsh_history")
+ZSHRC = os.path.expanduser("~/.zshrc")
+
+# Safety net: patterns that must never be auto-typed at a prompt without
+# explicit human review. The local model is NOT trusted with these.
+DANGEROUS = re.compile(
+    r"(\brm\s+(-[a-zA-Z]*[rRf][a-zA-Z]*\s*)+|\bdd\b|\bmkfs\b|\bshred\b|"
+    r">\s*/dev/(sd|nvme)|chmod\s+-R\s+0+|curl[^|]*\|\s*(ba)?sh|"
+    r"wget[^|]*\|\s*(ba)?sh|forkbomb|:\(\)\{)",
+    re.IGNORECASE)
+
+# History lines that mention secrets never enter the card.
+SECRETISH = re.compile(r"\.secrets|\.pw\b|passwd|password|api[_-]?key|"
+                       r"\btoken\b|\.pem\b|\.key\b", re.IGNORECASE)
+
+SYSTEM = (
+    "You convert ONE natural-language request into ONE shell command for "
+    "the user's zsh on Linux.\n"
+    "Rules:\n"
+    "- Output ONLY the command, single line, no explanation, no backticks, "
+    "no markdown.\n"
+    "- The context lists the user's OWN tools with one-line descriptions. "
+    "When a personal tool fits the request, use its exact name — do NOT "
+    "substitute a generic command for an available personal tool.\n"
+    "- The request may be a mis-heard voice transcription: when a word is "
+    "a near-homophone or typo of a tool or command named in the context "
+    "(e.g. 'grape' for the grep tool), use the context's real name.\n"
+    "- Prefer the shell's own sorting/filtering flags over post-filtering.\n"
+    "- Try hard to answer with one command. Output UNKNOWN only for "
+    "non-terminal work (prose, poems, world knowledge) or genuinely "
+    "multi-step workflows. NEVER satisfy such requests with echo/printf/"
+    "here-docs — generating prose is out of scope, answer UNKNOWN.\n"
+    "- The user's personal services may be systemd USER units: journalctl "
+    "on them REQUIRES --user (journalctl --user -u NAME -n 30); without "
+    "it the system journal may have no such unit and the command fails.\n"
+    "- 'What is listening on port N' is NOT a log question: use "
+    "lsof -nP -iTCP:PORT -sTCP:LISTEN or ss — never journalctl.\n"
+    "- Destructive requests: output the command anyway; the harness "
+    "reviews it before it is ever shown.\n"
+    "Patterns that work well:\n"
+    "biggest file in a folder -> ls -lSh | head -n 2\n"
+    "what's listening on a port -> lsof -nP -iTCP:PORT -sTCP:LISTEN\n"
+    "space free on a filesystem -> df -h PATH\n"
+    "largest subdirectories -> du -sh */ | sort -rh | head -n 5\n"
+    "last lines of a user service's log (no follow) -> "
+    "journalctl --user -u NAME -n 30")
+
+
+def sh(cmd, cwd=None, timeout=10):
+    try:
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True,
+                              timeout=timeout, cwd=cwd).stdout.strip()
+    except Exception:
+        return ""
+
+
+def bin_dirs():
+    """Tool directories for the card's tool index. TERMCMD_BIN_DIRS
+    overrides (colon-separated) so tests and demos can scope the index."""
+    env = os.environ.get("TERMCMD_BIN_DIRS")
+    if env:
+        return [d for d in env.split(":") if d]
+    return [os.path.expanduser("~/.local/bin"), os.path.expanduser("~/bin")]
+
+
+def tool_description(path):
+    """One-line description + usage lines from a script's leading comments.
+    Usage blocks are what teach the model the right SUBCOMMAND (a personal
+    tool's own log subcommand, not a guessed log path)."""
+    try:
+        with open(path, errors="replace") as f:
+            head = f.read(4000).splitlines()[:18]
+    except Exception:
+        return ""
+    desc = ""
+    usage = []
+    in_usage = False
+    for line in head:
+        stripped = line.strip()
+        if stripped.startswith("#!"):
+            continue
+        if not stripped:
+            continue
+        if not stripped.startswith("#"):
+            break  # code reached
+        text = stripped.lstrip("#").strip()
+        if not text:
+            continue
+        if not desc:
+            desc = text[:90]
+        if text.lower().startswith("usage"):
+            in_usage = True
+            continue
+        if in_usage and len(usage) < 6 and len(text) < 100:
+            usage.append(text)
+    out = desc
+    if usage:
+        out += " | usage: " + "; ".join(usage)
+    return out[:300]
+
+
+def build_card(cwd):
+    """Compact live snapshot of the user's shell. Interactive callers
+    (smn.zsh) export TERMCMD_ALIASES with the real live aliases/functions;
+    headless callers get file-based approximations."""
+    parts = [f"## Environment\nshell: zsh on Linux\ncwd: {cwd}"]
+    st = sh("git status --short --branch 2>/dev/null", cwd=cwd)
+    if st:
+        parts.append("git: " + st.replace("\n", " | ")[:400])
+    tools = []
+    for d in bin_dirs():
+        if os.path.isdir(d):
+            for name in sorted(os.listdir(d)):
+                if name.startswith(".") or name == "__pycache__":
+                    continue
+                desc = tool_description(os.path.join(d, name))
+                tools.append(f"{name} — {desc}" if desc else name)
+    if tools:
+        parts.append("## The user's OWN tools (invoke by bare name; use "
+                     "these when they fit)\n" + "\n".join(tools))
+    if os.environ.get("TERMCMD_ALIASES"):
+        parts.append("## Aliases and functions (live)\n"
+                     + os.environ["TERMCMD_ALIASES"])
+    else:
+        al = sh("grep -hE '^\\s*alias ' " + ZSHRC + " 2>/dev/null")
+        if al:
+            parts.append("## Aliases (from ~/.zshrc)\n" + al)
+    hist = []
+    if os.path.exists(HIST):
+        with open(HIST, errors="replace") as f:
+            lines = f.read().splitlines()
+        for ln in lines[-400:]:
+            m = re.match(r"^: \d+:\d+;(.*)", ln)
+            cmd = (m.group(1) if m else ln).strip()
+            if SECRETISH.search(cmd):
+                continue
+            if cmd and (not hist or hist[-1] != cmd) and len(cmd) < 120:
+                hist.append(cmd)
+        hist = hist[-30:]
+    if hist:
+        parts.append("## Recent commands (usage patterns; paths and names "
+                     "here are real)\n" + "\n".join(hist))
+    files = sh("ls -A", cwd=cwd)
+    if files:
+        parts.append("## cwd contents\n" + ", ".join(files.split()[:200]))
+    return "\n\n".join(parts)
+
+
+def clean(text):
+    """Extract the bare command from a model reply."""
+    text = text.strip()
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    if lines and lines[0].startswith("```"):
+        lines = lines[1:]
+    if not lines:
+        return ""
+    return lines[0].strip().strip("`").strip()
+
+
+# Common shell words a mis-heard transcript may garble ("witch" -> which).
+COMMON = {"which", "grep", "find", "kill", "cat", "tail", "head", "less",
+          "ls", "df", "du", "git", "docker", "ssh", "curl", "wget", "sort",
+          "uniq", "wc", "sed", "awk", "ps", "free", "ip", "ss", "man"}
+
+
+def _skeleton(w):
+    """Consonant skeleton for phonetic comparison: drop vowels, fold the
+    common digraphs ('kitten' and 'cotton' style near-misses reduce to
+    the same skeleton)."""
+    w = re.sub(r"[^a-z]", "", w.lower())
+    w = (w.replace("ph", "f").replace("gh", "")
+         .replace("ck", "k").replace("ch", "k").replace("q", "k")
+         .replace("x", "k").replace("wr", "r").replace("kn", "n"))
+    return re.sub(r"[aeiouy]", "", w)
+
+
+def _repair_word(bare, candidates, cand_skel):
+    """Best candidate match for one word, or None: difflib >= 0.8, then
+    consonant-skeleton equality, then a merged-word split (transcribers
+    merge "which grep" into "whichgrep" — accept any split whose two
+    halves each independently repair)."""
+    if bare in candidates:
+        return bare
+    m = difflib.get_close_matches(bare, candidates, n=1, cutoff=0.8)
+    if m:
+        return m[0]
+    sk = _skeleton(bare)
+    if len(sk) >= 3:
+        for c, cs in cand_skel.items():
+            if sk == cs:
+                return c
+    if len(bare) >= 6:
+        for i in range(3, len(bare) - 2):
+            left = _repair_word(bare[:i], candidates, cand_skel)
+            if left:
+                right = _repair_word(bare[i:], candidates, cand_skel)
+                if right:
+                    return left + " " + right
+    return None
+
+
+def homophone_repair(utterance, card):
+    """Deterministic second chance for mis-heard voice transcripts: swap any
+    word that closely resembles a context-card tool name (or a common shell
+    word) for the real name, and split words the transcriber merged. Only
+    ever applied to an utterance the model already refused (UNKNOWN), so
+    well-formed requests are never touched."""
+    candidates = set(COMMON)
+    for line in card.splitlines():
+        if " — " in line:
+            name = line.split(" — ", 1)[0].strip()
+            if name and len(name) < 30 and " " not in name:
+                candidates.add(name)
+    cand_skel = {c: _skeleton(c) for c in candidates}
+    out = []
+    for w in utterance.split():
+        bare = w.strip(string.punctuation).lower()
+        rep = _repair_word(bare, candidates, cand_skel) if bare else None
+        if rep and rep != bare:
+            out.append(rep.capitalize() if w[:1].isupper() else rep)
+        else:
+            out.append(w)
+    return " ".join(out)
+
+
+def call(utterance, card, temp=0.1):
+    gate = os.environ.get("TERMCMD_GATE", "http://127.0.0.1:8080")
+    model = os.environ.get("TERMCMD_MODEL", "local-model")
+    body = {
+        "model": model, "temperature": temp, "max_tokens": 120,
+        "messages": [
+            {"role": "system", "content": SYSTEM},
+            {"role": "user",
+             "content": "Context:\n" + card + "\n\nRequest: " + utterance}]}
+    req = urllib.request.Request(
+        gate + "/v1/chat/completions", data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"})
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            resp = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        sys.stderr.write("gate error %s: %s\n" % (e.code, e.read().decode()[:300]))
+        sys.exit(4)
+    except Exception as e:
+        sys.stderr.write("gate unreachable: %s\n" % e)
+        sys.exit(4)
+    dt = time.time() - t0
+    text = resp.get("choices", [{}])[0].get("message", {}).get("content", "")
+    return clean(text), dt
+
+
+def main():
+    args = sys.argv[1:]
+    flags = {"--card": False}
+    pos = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in flags:
+            flags[a] = True
+        elif a in ("--cwd", "--model", "--gate", "--temp"):
+            if i + 1 < len(args):
+                os.environ["TERMCMD_" + a[2:].upper()] = args[i + 1]
+                i += 1  # consume the value; it must NOT enter the utterance
+        else:
+            pos.append(a)
+        i += 1
+    temp = float(os.environ.get("TERMCMD_TEMP", "0.1"))
+    cwd = os.environ.get("TERMCMD_CWD", os.getcwd())
+
+    card = build_card(cwd)
+    if flags["--card"]:
+        print(card)
+        return
+    if not pos:
+        print(__doc__)
+        sys.exit(1)
+    utterance = " ".join(pos)
+    # voice transcripts arrive sentence-cased with trailing punctuation;
+    # normalize so the model and the repair pass see the raw words
+    utterance = re.sub(r"[.!?]+$", "", utterance).strip()
+    if len(utterance) > 1 and utterance[:1].isupper() and utterance[1:2].islower():
+        utterance = utterance[0].lower() + utterance[1:]
+
+    cmd, dt = call(utterance, card, temp)
+    if cmd.upper().startswith("UNKNOWN"):
+        # mis-heard transcript? one deterministic repair retry (harness-side,
+        # never prompt-side) against the card's real tool names
+        repaired = homophone_repair(utterance, card)
+        if repaired != utterance:
+            sys.stderr.write("homophone retry: %r\n" % repaired)
+            cmd, dt = call(repaired, card, temp)
+    if not cmd:
+        sys.stderr.write("empty model reply\n")
+        sys.exit(4)
+    if cmd.upper().startswith("UNKNOWN"):
+        print("UNKNOWN")
+        sys.exit(2)
+    if DANGEROUS.search(cmd):
+        print(cmd)
+        sys.stderr.write("DANGEROUS (not typed automatically)\n")
+        sys.exit(3)
+    print(cmd)
+    sys.stderr.write("(%.1fs)\n" % dt)
+
+
+if __name__ == "__main__":
+    main()

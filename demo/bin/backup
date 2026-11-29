@@ -1,0 +1,32 @@
+#!/bin/sh
+# backup — snapshot a directory to timestamped archives
+#
+# Usage:
+#   backup status            show archive count and the last archive
+#   backup run DIR           archive DIR now into ./backups
+
+set -e
+DEST="${BACKUP_DIR:-backups}"
+case "${1:-status}" in
+  status)
+    if [ ! -d "$DEST" ]; then
+      echo "backup: no $DEST directory yet — nothing archived"
+      exit 0
+    fi
+    n=$(ls -1 "$DEST" | wc -l)
+    last=$(ls -1t "$DEST" | head -n 1)
+    echo "backup: $n archive(s) in $DEST, last: $last"
+    ;;
+  run)
+    [ -d "$2" ] || { echo "backup: no such directory: $2" >&2; exit 1; }
+    mkdir -p "$DEST"
+    out="$DEST/$(basename "$2")-$(date +%Y%m%d-%H%M%S).tar.gz"
+    tar -czf "$out" "$2"
+    echo "backup: wrote $out"
+    ;;
+  *)
+    echo "backup: unknown subcommand: $1" >&2
+    echo "usage: backup status | run DIR" >&2
+    exit 1
+    ;;
+esac

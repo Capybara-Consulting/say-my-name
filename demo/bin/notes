@@ -1,0 +1,27 @@
+#!/bin/sh
+# notes — personal notes index and lookup
+#
+# Usage:
+#   notes list               show all note titles
+#   notes grep TERM          search note contents
+#   notes show NAME          print one note
+
+set -e
+NOTES_DIR="${NOTES_DIR:-notes}"
+case "${1:-list}" in
+  list)
+    [ -d "$NOTES_DIR" ] || { echo "no notes directory yet ($NOTES_DIR)"; exit 0; }
+    ls -1 "$NOTES_DIR"
+    ;;
+  grep)
+    grep -rn "$2" "$NOTES_DIR"
+    ;;
+  show)
+    cat "$NOTES_DIR/$2"
+    ;;
+  *)
+    echo "notes: unknown subcommand: $1" >&2
+    echo "usage: notes list | grep TERM | show NAME" >&2
+    exit 1
+    ;;
+esac
