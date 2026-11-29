@@ -25,6 +25,9 @@ Environment:
   TERMCMD_ALIASES         live alias/function dump from your shell wrapper
   TERMCMD_DEBUG           1/true/yes — same as --debug
   TERMCMD_CONFIG          alternate config file (default ~/.config/say-my-name/config)
+  HISTFILE                shell history to read (default ~/.zsh_history;
+                          bash users: set it to ~/.bash_history)
+  TERMCMD_ZSHRC           rc file for aliases (default ~/.zshrc)
 
 Config file (~/.config/say-my-name/config, key = value, '#' comments —
 XDG): gate, model, bin_dirs, temp, debug. Precedence: CLI flags >
@@ -49,8 +52,8 @@ import urllib.request
 
 DEFAULT_GATE = "http://127.0.0.1:8383"
 DEFAULT_MODEL = "qwen2.5-coder-3b-instruct-q4_k_m.gguf"
-HIST = os.path.expanduser("~/.zsh_history")
-ZSHRC = os.path.expanduser("~/.zshrc")
+HIST = os.environ.get("HISTFILE") or os.path.expanduser("~/.zsh_history")
+ZSHRC = os.environ.get("TERMCMD_ZSHRC") or os.path.expanduser("~/.zshrc")
 
 
 def bin_dirs():
@@ -172,9 +175,14 @@ SYSTEM = (
     "reviews it before it is ever shown.\n"
     "Patterns that work well:\n"
     "show me the code/script for X -> cat $(which X)\n"
-    "open the X script that is used to Y -> less $(which X)\n"
+    "open the X script that is used to Y -> less $(which X)   ('the X script' = its FILE, so VIEW)\n"
+    "open the jarvis script that is used to open hermes desktop -> less $(which jarvis)\n"
+    "open the notes script that is used to take notes -> less $(which notes)\n"
+    "invoke/run the X script or tool -> X   (invoke/run = EXECUTE)\n"
+    "pull up X -> X   (pull up = LAUNCH, e.g. pull up kay nines -> k9s)\n"
+    "current directory -> pwd\n"
     "biggest file in a folder -> ls -lSh | head -n 2\n"
-    "what's listening on a port -> lsof -nP -iTCP:PORT -sTCP:LISTEN\n"
+    "what's listening on port N -> lsof -nP -iTCP:N -sTCP:LISTEN\n"
     "space free on a filesystem -> df -h PATH\n"
     "largest subdirectories -> du -sh */ | sort -rh | head -n 5\n"
     "last lines of a user service's log (no follow) -> "
@@ -437,6 +445,60 @@ def _snap_tool_tokens(cmd, utterance, cwd=None):
 _snap_first_token = _snap_tool_tokens
 
 
+def _view_clause_repair(cmd, utterance, tools=None):
+    """'open the X script that is used to Y' is a VIEW request, but a
+    small model sometimes answers with the bare tool name anyway
+    (prompt stacking proved unable to hold this one case). When the
+    utterance names a script by what it does (relative clause) with a
+    view-class verb (open/show/read/see/look at), and the answer is
+    EXACTLY a card tool name, answer less $(which X). Invoke/run
+    utterances never match: their verb class is different, and they
+    rarely carry the relative clause."""
+    if not re.search(r"\b(script|config|file)\b.{0,60}\b(that|which|used)\b",
+                     utterance, re.I):
+        return cmd
+    if not re.search(r"\b(open|show|read|view|see|look at)\b",
+                     utterance, re.I):
+        return cmd
+    if len(cmd.split()) != 1:
+        return cmd
+    tools = tools if tools is not None else _tool_names()
+    exact = tools.get(_norm_name(cmd))
+    if exact and exact == cmd:
+        sys.stderr.write("view-clause repair: %r -> %r\n"
+                         % (cmd, "less $(which %s)" % exact))
+        return "less $(which %s)" % exact
+    return cmd
+
+
+def _port_repair(cmd, utterance):
+    """A port-listening question answered with 'ss -t' flags missing
+    -l (the listen queue) silently finds nothing ('ss -tn | grep |
+    wc -l' -> 0). Canonicalize the broken form to lsof's; correct
+    ss/lsof answers pass through untouched."""
+    if not re.search(r"listening on port \d+", utterance, re.I):
+        return cmd
+    if "ss -t" in cmd and not any(x in cmd for x in ("-tl", "-tln", "-tul")):
+        m = re.search(r"port (\d+)", utterance, re.I)
+        if m:
+            fixed = "lsof -nP -iTCP:%s -sTCP:LISTEN" % m.group(1)
+            sys.stderr.write("port repair: %r -> %r\n" % (cmd, fixed))
+            return fixed
+    return cmd
+
+
+def finalize(cmd, utterance, cwd=None):
+    """The deterministic post-processing chain applied to every model
+    answer before it is shown to the user: snap respelled card-tool
+    names to the card's spelling, repair the view-clause bare-name
+    flip, canonicalize broken port answers. Tests assert on this, not
+    on the raw model round-trip."""
+    cmd = _snap_tool_tokens(cmd, utterance, cwd)
+    cmd = _view_clause_repair(cmd, utterance)
+    cmd = _port_repair(cmd, utterance)
+    return cmd
+
+
 def call(utterance, card, temp=0.1):
     cfg = load_config()
     gate = os.environ.get("TERMCMD_GATE") or cfg.get("gate") or DEFAULT_GATE
@@ -529,9 +591,9 @@ def main():
             if repaired != utterance:
                 sys.stderr.write("homophone retry: %r\n" % repaired)
                 cmd, dt = call(repaired, card, temp)
-        # the model sometimes respells a card tool it just read
-        # (which demo-record.sh for demo-record): snap to card spelling
-        cmd = _snap_tool_tokens(cmd, utterance, cwd)
+        # deterministic post-processing on every model answer:
+        # snap respellings, repair the known flip classes
+        cmd = finalize(cmd, utterance, cwd)
     if not cmd:
         sys.stderr.write("empty model reply\n")
         sys.exit(4)

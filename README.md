@@ -164,6 +164,31 @@ out — any STT front-end and any hotkey daemon can drive it.
 minute of config. The mic-to-typing loop is reference wiring, not a
 turnkey app — bring your own front-end.
 
+## Bring your own front-end (the mic part)
+
+The engine is text-in, command-out — the mic, the key, and the
+typing layer are yours to wire. The loop a front-end runs:
+
+1. **A key** — bind one in your window manager; hold-to-talk or
+   press-once/press-again both work.
+2. **Record** while it's active — `arecord -q -f cd /tmp/utt.wav`.
+3. **Transcribe** — any STT. A local one keeps the whole pipeline on
+   your machine: `whisper-cli -m <model> -f /tmp/utt.wav -nt`
+   (whisper.cpp).
+4. **Call smn** — `cmd=$(smn "$text")` — and type the result at the
+   focused terminal: `xdotool type --delay 12 "$cmd"`.
+5. **Stop there.** Never send Return — the human reviews the command
+   and presses Enter themselves. That is the product.
+
+`examples/ptt-toggle.sh` is a ~40-line reference implementing exactly
+this loop, toggle-style: bind it to a hotkey, press once to record,
+press again to get the command typed. Every stage is overridable via
+environment (recorder, STT, engine path) and `DRY_RUN=1` prints the
+loop instead of typing it. It is a starting point, not the polished
+path — commercial dictation tools have solved mic picking and key
+capture better than a shell script ever will; swap those parts freely,
+keep step 4's contract and step 5's rule.
+
 ## What the model already knows — the A/B
 
 The claim that the model "knows `/usr/bin` from its weights" is
@@ -229,7 +254,7 @@ for `bin_dirs = $PATH` in one experiment.
 
 ## Status (2026-11-28)
 
-**Tested live: pytest suite 84/84 (unit + live battery), runtime-verified** (safe
+**Tested live: pytest suite 97/97 (unit + live battery), runtime-verified** (safe
 answers executed for real; destructive flagged rc=3; out-of-scope
 UNKNOWN rc=2). Warm latency ~0.1–0.6s per request via the gate; cold
 load ~3s. Getting there took prompt iterations that are themselves the

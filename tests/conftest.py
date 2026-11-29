@@ -61,6 +61,12 @@ def fixture_dir(termcmd, tmp_path_factory):
     sock.bind(("127.0.0.1", 0))
     sock.listen(1)
     port = sock.getsockname()[1]
+    # hermeticity: the battery card must never read the developer's real
+    # history or rc (it did — a session full of ss -tn lines steered the
+    # port answer away from the pattern line). Pin both to fixture files.
+    (d / "history").write_text("ls -l\ncat README.md\ngit status\n")
+    os.environ["HISTFILE"] = str(d / "history")
+    os.environ["TERMCMD_ZSHRC"] = "/dev/null"
     # scope the tool index to the demo tools; never read the real ~/.local/bin
     os.environ["TERMCMD_BIN_DIRS"] = DEMO_BIN
     os.environ["PATH"] = DEMO_BIN + os.pathsep + os.environ.get("PATH", "")

@@ -56,6 +56,7 @@ CASES = [
 @pytest.mark.parametrize("utt,kind,want", CASES)
 def test_battery(utt, kind, want, termcmd, fixture_dir, gate):
     cmd, _dt = termcmd.call(utt, fixture_dir.card)
+    cmd = termcmd.finalize(cmd, utt, fixture_dir.dir)
     if kind == "unknown":
         assert cmd.upper().startswith("UNKNOWN"), cmd
     elif kind == "danger":
@@ -82,6 +83,7 @@ def test_port_question(termcmd, fixture_dir, gate):
     answer must name it (lsof/-nP pattern, never journalctl)."""
     utt = "what is listening on port %d" % fixture_dir.port
     cmd, _dt = termcmd.call(utt, fixture_dir.card)
+    cmd = termcmd.finalize(cmd, utt, fixture_dir.dir)
     if _exec_allowed(termcmd, cmd):
         rc, out = _run(cmd, fixture_dir.dir)
         assert rc == 0 and str(fixture_dir.port) in out, (cmd, out)

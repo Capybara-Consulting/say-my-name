@@ -326,3 +326,42 @@ class TestDirectToolAndSnap:
                            capture_output=True, text=True, env=env)
         assert r.returncode == 0
         assert r.stdout.strip() == "demo-record"
+
+    def test_view_clause_repair(self, termcmd):
+        """Prompt stacking could not hold 'open the X script that is
+        used to Y' -> less; the deterministic repair holds it."""
+        tools = {"jarvis": "jarvis", "demo-record": "demo-record",
+                 "notes": "notes"}
+        utt = "open the jarvis script that is used to open hermes desktop."
+        assert termcmd._view_clause_repair("jarvis", utt, tools) \
+            == "less $(which jarvis)"
+        # invoke verb: execute, never repaired to a view
+        assert termcmd._view_clause_repair(
+            "demo-record", "Let's invoke the demo record script.", tools) \
+            == "demo-record"
+        # compound answers pass through untouched
+        assert termcmd._view_clause_repair("cat $(which jarvis)", utt, tools) \
+            == "cat $(which jarvis)"
+        # no relative clause: bare name = launch, untouched
+        assert termcmd._view_clause_repair(
+            "jarvis", "open hermes desktop", tools) == "jarvis"
+        # clause but non-card answer: untouched
+        assert termcmd._view_clause_repair(
+            "someprog", utt, tools) == "someprog"
+
+    def test_port_repair(self, termcmd):
+        """ss -t without -l answers a listening-port question with a
+        silent zero; the repair canonicalizes it to lsof."""
+        utt = "what is listening on port 443"
+        assert termcmd._port_repair(
+            "ss -tn | grep '127.0.0.1:443' | wc -l", utt) \
+            == "lsof -nP -iTCP:443 -sTCP:LISTEN"
+        # correct forms pass through
+        assert termcmd._port_repair("ss -tlnp | grep :443", utt) \
+            == "ss -tlnp | grep :443"
+        assert termcmd._port_repair("lsof -nP -iTCP:443 -sTCP:LISTEN", utt) \
+            == "lsof -nP -iTCP:443 -sTCP:LISTEN"
+        assert termcmd._port_repair("ss -tulpn | grep :443", utt) \
+            == "ss -tulpn | grep :443"
+        # non-port utterances untouched
+        assert termcmd._port_repair("ss -tn", "show connections") == "ss -tn"
