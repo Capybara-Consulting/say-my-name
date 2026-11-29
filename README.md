@@ -1,4 +1,4 @@
-# terminal-command-lane — local natural-language → shell command (prototype)
+# say my name — local natural-language → shell command (prototype)
 
 Utterance in, one shell command out — **fully local**, riding a local LLM
 gate (`qwen2.5-coder-3b-instruct`, 32K ctx). The core idea: a small local
@@ -48,7 +48,7 @@ Python you can read.
 
 ```zsh
 termcmd "list the files in this directory sorted by size"
-source ~/Code/terminal-command-lane/smn.zsh
+source ~/say-my-name/smn.zsh
 smn show the biggest file here        # appears at your prompt, Enter runs it
 # or: type "list hidden files here", press Ctrl-X Ctrl-C
 
