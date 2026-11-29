@@ -221,3 +221,108 @@ class TestToolDescription:
         assert out.startswith("notes — tiny note lister")
         assert "notes list" in out
         assert "notes add TEXT" in out
+
+
+class TestDirectToolAndSnap:
+    """Bare tool-name utterances run deterministically (no model call);
+    model respellings snap back to the card's exact spelling."""
+
+    @pytest.fixture()
+    def bin_dir(self, tmp_path, monkeypatch):
+        b = tmp_path / "bin"
+        b.mkdir()
+        p = b / "demo-record"
+        p.write_text("#!/bin/sh\n")
+        p.chmod(0o755)
+        n = b / "notes.sh"
+        n.write_text("#!/bin/sh\n")
+        n.chmod(0o755)
+        monkeypatch.setenv("TERMCMD_BIN_DIRS", str(b))
+        return b
+
+    def test_bare_name_variants(self, termcmd, bin_dir):
+        for said in ("Demo record.", "demo record", "DEMO-RECORD!",
+                     "demo  record", "Demo, record."):
+            assert termcmd._direct_tool(said) == "demo-record", said
+
+    def test_verbs_do_not_short_circuit(self, termcmd, bin_dir):
+        assert termcmd._direct_tool("invoke the demo record script") is None
+        assert termcmd._direct_tool("show me the demo record code") is None
+
+    def test_too_short_is_ignored(self, termcmd, bin_dir):
+        assert termcmd._direct_tool("hi") is None
+
+    def test_extension_matched_but_returned_exact(self, termcmd, bin_dir):
+        assert termcmd._direct_tool("Notes") == "notes.sh"
+
+    def test_snap_respelling(self, termcmd, bin_dir):
+        assert termcmd._snap_first_token(
+            "./demo_record.sh", "Invoke the demo record script.") \
+            == "demo-record"
+        assert termcmd._snap_first_token(
+            "demo_record", "run the demo record tool") == "demo-record"
+
+    def test_snap_leaves_correct_and_unrelated_alone(self, termcmd, bin_dir):
+        assert termcmd._snap_first_token(
+            "demo-record", "invoke the demo record script") == "demo-record"
+        # first token unrelated to any card tool: untouched
+        assert termcmd._snap_first_token(
+            "cat $(which jarvis)", "show me the code for the jarvis script") \
+            == "cat $(which jarvis)"
+        # utterance does not independently reference the tool: no snap
+        assert termcmd._snap_first_token(
+            "./demo_record.sh", "list the files here") == "./demo_record.sh"
+
+    def test_snap_guards(self, termcmd, bin_dir):
+        assert termcmd._snap_first_token("", "demo record") == ""
+        assert termcmd._snap_first_token("UNKNOWN", "demo record") == "UNKNOWN"
+
+    def test_cli_direct_needs_no_gate(self, termcmd, bin_dir):
+        """End-to-end: a bare tool-name utterance resolves with a dead
+        gate URL — the deterministic path never opens a socket."""
+        import subprocess
+        import sys
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env = dict(os.environ,
+                   TERMCMD_GATE="http://127.0.0.1:1",
+                   TERMCMD_BIN_DIRS=str(bin_dir))
+        r = subprocess.run([sys.executable, os.path.join(root, "termcmd"),
+                            "Demo record."],
+                           capture_output=True, text=True, env=env)
+        assert r.returncode == 0
+        assert r.stdout.strip() == "demo-record"
+        assert "no model call" in r.stderr
+
+    def test_snap_argument_position(self, termcmd, bin_dir, tmp_path):
+        """J's live receipt: 'which demo-record.sh' — the respelling sat
+        at token 2, beyond the old command-position-only snap."""
+        safe = tmp_path / "cwd"
+        safe.mkdir()
+        assert termcmd._snap_tool_tokens(
+            "which demo-record.sh",
+            "Can you show us the location of the demo record script?",
+            str(safe)) == "which demo-record"
+
+    def test_snap_spares_real_files(self, termcmd, bin_dir, tmp_path):
+        """A respelled-looking token that IS a real file in cwd keeps
+        its own name — the exists() guard."""
+        d = tmp_path / "cwd"
+        d.mkdir()
+        (d / "demo_record.sh").write_text("#!/bin/sh\n")
+        assert termcmd._snap_tool_tokens(
+            "cat demo_record.sh", "show the demo record script", str(d)) \
+            == "cat demo_record.sh"
+
+    def test_cli_smn_shim(self, termcmd, bin_dir):
+        """The user-facing entry point is `smn`, not the engine file:
+        the repo-root shim execs the engine with args and env intact."""
+        import subprocess
+        import sys
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env = dict(os.environ,
+                   TERMCMD_GATE="http://127.0.0.1:1",
+                   TERMCMD_BIN_DIRS=str(bin_dir))
+        r = subprocess.run([os.path.join(root, "smn"), "Demo record."],
+                           capture_output=True, text=True, env=env)
+        assert r.returncode == 0
+        assert r.stdout.strip() == "demo-record"

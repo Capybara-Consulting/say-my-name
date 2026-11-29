@@ -135,7 +135,12 @@ SYSTEM = (
     "no markdown.\n"
     "- The context lists the user's OWN tools with one-line descriptions. "
     "When a personal tool fits the request, use its exact name — do NOT "
-    "substitute a generic command for an available personal tool.\n"
+    "substitute a generic command for an available personal tool. Spell "
+    "that name exactly as listed (no hyphen/underscore swaps, no './' "
+    "prefix, no '.sh'/'.py' suffix added or dropped). Spelling is about "
+    "the name INSIDE the command — it never changes the command's shape: "
+    "verbs still decide, so 'show me the code for the X script' answers "
+    "cat $(which X), not the bare name.\n"
     "- The request may be a mis-heard voice transcription: when a word is "
     "a near-homophone or typo of a tool or command named in the context "
     "(e.g. 'chasm' for the kasm tool), use the context's real name.\n"
@@ -166,6 +171,8 @@ SYSTEM = (
     "- Destructive requests: output the command anyway; the harness "
     "reviews it before it is ever shown.\n"
     "Patterns that work well:\n"
+    "show me the code/script for X -> cat $(which X)\n"
+    "open the X script that is used to Y -> less $(which X)\n"
     "biggest file in a folder -> ls -lSh | head -n 2\n"
     "what's listening on a port -> lsof -nP -iTCP:PORT -sTCP:LISTEN\n"
     "space free on a filesystem -> df -h PATH\n"
@@ -352,6 +359,84 @@ def homophone_repair(utterance, card):
     return " ".join(out)
 
 
+def _norm_name(s):
+    """Case/punctuation-insensitive identifier: hyphens, underscores,
+    dots, spaces and sentence punctuation all collapse. 'Demo record.'
+    and 'demo-record' both normalize to 'demorecord'."""
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def _tool_names():
+    """Executable names in the card's tool index, mapped norm->exact
+    spelling (extension kept). ~listdir, no file reads."""
+    names = {}
+    for d in bin_dirs():
+        d = os.path.expanduser(d)
+        try:
+            entries = os.listdir(d)
+        except OSError:
+            continue
+        for name in entries:
+            if not os.access(os.path.join(d, name), os.X_OK):
+                continue
+            names.setdefault(_norm_name(name), name)
+            base = re.sub(r"\.(sh|py)$", "", name)
+            if base != name:
+                names.setdefault(_norm_name(base), name)
+    return names
+
+
+def _direct_tool(utterance):
+    """A whole utterance that IS a tool name — case, sentence punctuation
+    and hyphen/space variants included — runs that tool deterministically.
+    No model call, no sampling luck on verbless fragments: 'Demo record.'
+    -> demo-record. Returns the exact spelling or None."""
+    want = _norm_name(utterance)
+    if len(want) < 3:
+        return None
+    return _tool_names().get(want)
+
+
+def _snap_tool_tokens(cmd, utterance, cwd=None):
+    """The model sometimes respells a card tool it was just shown
+    ('which demo-record.sh' for demo-record). A token snaps to the
+    card's exact spelling when ALL of these hold:
+      - it is a bare name shape (letters/digits/hyphens/underscores/
+        dots, optional './' prefix — never $( ), |, flags, paths)
+      - stripping './' or a .sh/.py extension yields an exact
+        normalized match to a card tool
+      - the utterance independently references the same tool
+      - the token is NOT an existing file in cwd — an invented
+        spelling. A real file with that name keeps its own name.
+    So 'which demo-record.sh' -> 'which demo-record', but
+    'cat $(which jarvis)' and 'cat notes.sh' (a real file) pass
+    through untouched."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    tools = _tool_names()
+    want = _norm_name(utterance)
+    cwd = cwd or os.getcwd()
+    out = []
+    for tok in cmd.split():
+        m = re.fullmatch(r"(\./)?([A-Za-z0-9][A-Za-z0-9._-]*)", tok)
+        if m:
+            stem = re.sub(r"\.(sh|py)$", "", m.group(2))
+            n = _norm_name(stem)
+            exact = tools.get(n)
+            if (exact and exact != tok and n in want
+                    and not os.path.exists(os.path.join(cwd, tok))):
+                sys.stderr.write("snapped %r -> %r (card spelling)\n"
+                                 % (tok, exact))
+                out.append(exact)
+                continue
+        out.append(tok)
+    return " ".join(out)
+
+
+# back-compat alias for earlier tests/docs
+_snap_first_token = _snap_tool_tokens
+
+
 def call(utterance, card, temp=0.1):
     cfg = load_config()
     gate = os.environ.get("TERMCMD_GATE") or cfg.get("gate") or DEFAULT_GATE
@@ -428,14 +513,25 @@ def main():
         print("# heard: %s" % raw)
     utterance = _normalize(raw)
 
-    cmd, dt = call(utterance, card, temp)
-    if cmd.upper().startswith("UNKNOWN"):
-        # mis-heard transcript? one deterministic repair retry (harness-side,
-        # never prompt-side) against the card's real tool names
-        repaired = homophone_repair(utterance, card)
-        if repaired != utterance:
-            sys.stderr.write("homophone retry: %r\n" % repaired)
-            cmd, dt = call(repaired, card, temp)
+    # deterministic short-circuit: a whole utterance that IS a tool
+    # name runs it — no model call, no sampling luck on verbless
+    # fragments ("Demo record." -> demo-record)
+    direct = _direct_tool(utterance)
+    dt = 0.0
+    if direct:
+        cmd = direct
+    else:
+        cmd, dt = call(utterance, card, temp)
+        if cmd.upper().startswith("UNKNOWN"):
+            # mis-heard transcript? one deterministic repair retry (harness-side,
+            # never prompt-side) against the card's real tool names
+            repaired = homophone_repair(utterance, card)
+            if repaired != utterance:
+                sys.stderr.write("homophone retry: %r\n" % repaired)
+                cmd, dt = call(repaired, card, temp)
+        # the model sometimes respells a card tool it just read
+        # (which demo-record.sh for demo-record): snap to card spelling
+        cmd = _snap_tool_tokens(cmd, utterance, cwd)
     if not cmd:
         sys.stderr.write("empty model reply\n")
         sys.exit(4)
@@ -447,8 +543,11 @@ def main():
         sys.stderr.write("DANGEROUS (not typed automatically)\n")
         sys.exit(3)
     print(cmd)
-    sys.stderr.write("(%.1fs via %s)\n" % (
-        dt, os.environ.get("TERMCMD_MODEL") or cfg.get("model") or DEFAULT_MODEL))
+    if direct:
+        sys.stderr.write("(direct — deterministic tool-name match, no model call)\n")
+    else:
+        sys.stderr.write("(%.1fs via %s)\n" % (
+            dt, os.environ.get("TERMCMD_MODEL") or cfg.get("model") or DEFAULT_MODEL))
 
 
 if __name__ == "__main__":
