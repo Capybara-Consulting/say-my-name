@@ -278,6 +278,24 @@ for `bin_dirs = $PATH` in one experiment.
 - Test harness executes only allowlisted read-only commands (ls/find/df/ss
   … + grep/head/sort pipes) — see `tests/run_battery.py`.
 
+## Trying it out
+
+The unit suite runs with **no model at all**:
+
+    pytest tests/                     # 208 tests; live battery auto-skips
+
+For the full path you need any OpenAI-compatible local server —
+point `smn.toml` at it and you're running:
+
+- `ollama serve` → `http://127.0.0.1:11434/v1` (any small instruct
+  model; a ~3B coder model is what this was built around)
+- `llama-server` (llama.cpp) → `http://127.0.0.1:8080/v1`
+- vLLM / LM Studio → their own `:8000`/`:1234` ports
+
+Then `smn "list the files here sorted by size"` from any repo
+directory, and `python3 tests/run_corpus.py` to run the 539-utterance
+sweep against your box.
+
 ## Where it earns its keep
 
 The engine is stdlib-only and talks to exactly one network peer: the
