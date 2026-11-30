@@ -5,6 +5,7 @@ voice path up: the flag-value leak, the homophone repair branches, the
 transcript normalization. See README "The voice path".
 """
 import os
+import shutil
 
 import pytest
 
@@ -490,3 +491,272 @@ class TestDirectToolAndSnap:
         assert smn.homophone_repair("eggs", card) == "exit"
         assert smn.homophone_repair("run the notes tool", card) == \
             "run the notes tool"
+
+
+class TestRound4Repairs:
+    """Round 4 of the sweep (11-29 receipts): locate-flip, view-bare,
+    cd intent, cd coverage, cd-up, prose/verbatim guards, launch
+    confusion, port canonicalization, DANGEROUS additions. Each case
+    below is a violation the 526-utterance sweep actually produced,
+    except where noted as a guard against false positives."""
+
+    TOOLS = {
+        "kasm": "kasm", "k9s": "k9s", "a100": "a100",
+        "a100-session": "a100-session", "jarvis": "jarvis",
+        "basicswap-bash": "basicswap-bash", "demo-record": "demo-record",
+        "hermes": "hermes", "hermes-desktop": "hermes-desktop",
+        "btop": "btop", "htop": "htop",
+    }
+
+    # ---- locate-flip: location questions never run the tool ----
+
+    def test_locate_bare_tool(self, smn):
+        assert smn._locate_flip_repair(
+            "kasm", "which is the kasm", self.TOOLS) == "which kasm"
+
+    def test_locate_invented_path(self, smn):
+        assert smn._locate_flip_repair(
+            "less /home/demo/ops/tools/demo-record",
+            "show me where demo-record", self.TOOLS) == "which demo-record"
+
+    def test_locate_history_sibling(self, smn):
+        assert smn._locate_flip_repair(
+            "which a100-session", "show the location of Kay Nines",
+            self.TOOLS) == "which k9s"
+
+    def test_locate_correct_answer_passes(self, smn):
+        assert smn._locate_flip_repair(
+            "which a100-session", "which is the a100-session",
+            self.TOOLS) == "which a100-session"
+
+    def test_locate_split_words_join(self, smn):
+        assert smn._locate_flip_repair(
+            "which jar", "where is jar vis", self.TOOLS) == "which jarvis"
+
+    def test_locate_spoken_respell(self, smn):
+        assert smn._locate_flip_repair(
+            "which chasm", "show the location of chasm",
+            self.TOOLS) == "which kasm"
+
+    def test_locate_non_locate_untouched(self, smn):
+        assert smn._locate_flip_repair(
+            "k9s", "pull up kay nines", self.TOOLS) == "k9s"
+
+    # ---- view-bare: file verbs never run the tool ----
+
+    def test_read_bare_tool_views(self, smn):
+        assert smn._view_bare_tool_repair(
+            "a100-session", "read the a100-session",
+            self.TOOLS) == "cat $(which a100-session)"
+
+    def test_cat_wrong_path_views(self, smn):
+        assert smn._view_bare_tool_repair(
+            "cat /tmp/smn-corpus-ws/demo-record", "cat the demo-record file",
+            self.TOOLS) == "cat $(which demo-record)"
+
+    def test_view_correct_form_passes(self, smn):
+        assert smn._view_bare_tool_repair(
+            "cat $(which demo-record)", "cat the demo-record file",
+            self.TOOLS) == "cat $(which demo-record)"
+
+    def test_launch_untouched_by_view(self, smn):
+        assert smn._view_bare_tool_repair(
+            "k9s", "pull up kay nines", self.TOOLS) == "k9s"
+
+    # ---- view-clause verbatim echo ----
+
+    def test_view_clause_verbatim(self, smn):
+        utt = ("show me the basicswap-bash script which is used to "
+               "run the dex")
+        assert smn._view_clause_repair(utt, utt, self.TOOLS) \
+            == "less $(which basicswap-bash)"
+
+    # ---- cd intent: 'enter the X repository' is navigation ----
+
+    def test_cd_intent_bare_tool(self, smn, tmp_path):
+        (tmp_path / "Code" / "event-alpha").mkdir(parents=True)
+        assert smn._cd_intent_repair(
+            "event-alpha", "enter the event alpha repository",
+            str(tmp_path)) == "cd Code/event-alpha"
+
+    def test_cd_intent_no_match_hands_off(self, smn, tmp_path):
+        assert smn._cd_intent_repair(
+            "something", "enter the galactic empire repository",
+            str(tmp_path)) == "something"
+
+    # ---- cd-target coverage: 'Code' is four letters ----
+
+    def test_cd_target_coverage_snap(self, smn, tmp_path):
+        """The 11-29 receipt: 'change into the code directory' drew the
+        dictation dir (history steering). Full-name coverage of a short
+        dir name is snap evidence now."""
+        (tmp_path / "Code").mkdir()
+        (tmp_path / "projects" / "fieldwork" / "dictation").mkdir(
+            parents=True)
+        assert smn._cd_target_repair(
+            "cd projects/fieldwork/dictation",
+            "Okay, change into the code directory.", str(tmp_path)) \
+            == "cd Code"
+
+    def test_cd_target_correct_target_passes(self, smn, tmp_path):
+        (tmp_path / "Code").mkdir()
+        assert smn._cd_target_repair(
+            "cd Code", "Okay, change into the code directory.",
+            str(tmp_path)) == "cd Code"
+
+    def test_cd_target_one_level_deep_snap(self, smn, tmp_path):
+        (tmp_path / "Code" / "terminal-command-lane").mkdir(parents=True)
+        assert smn._cd_target_repair(
+            "cd Code/terminal-command-lane",
+            "change into the code directory", str(tmp_path)) == "cd Code"
+
+    # ---- cd-up: 'parent directory' is navigation, not pwd ----
+
+    def test_cd_up_parent_directory(self, smn):
+        assert smn._cd_up_repair("pwd", "parent directory") == "cd .."
+
+    def test_cd_up_where_am_i_passes(self, smn):
+        assert smn._cd_up_repair(
+            "pwd", "what's the current directory") == "pwd"
+
+    def test_cd_up_home_back_passes(self, smn):
+        assert smn._cd_up_repair(
+            "cd ~", "back to the home directory") == "cd ~"
+
+    # ---- prose guard: jokes/poems/refusals -> UNKNOWN ----
+
+    def test_prose_echo_unknown(self, smn):
+        cmd = 'echo "Why did the tomato turn red? Because it saw the ' \
+              'salad dressing!"'
+        assert smn._prose_guard(
+            cmd, "tell me a joke").startswith("UNKNOWN")
+
+    def test_prose_refusal_unknown(self, smn):
+        assert smn._prose_guard(
+            "I'm sorry, but I can't assist with that request.",
+            "write me a poem about capybaras").startswith("UNKNOWN")
+
+    def test_echo_nonprose_passes(self, smn):
+        assert smn._prose_guard(
+            "echo $HOSTNAME", "show the hostname") == "echo $HOSTNAME"
+
+    # ---- verbatim guard: request echoed back is not a command ----
+
+    def test_verbatim_unknown(self, smn):
+        utt = "please list all of the running processes right now"
+        assert smn._verbatim_guard(utt, utt).startswith("UNKNOWN")
+
+    def test_short_verbatim_passes(self, smn):
+        assert smn._verbatim_guard("git status", "git status") \
+            == "git status"
+
+    # ---- launch confusion: k9s is not kasm ----
+
+    def test_launch_confusion_bare(self, smn):
+        assert smn._launch_confusion_repair(
+            "kasm", "launch k9s", self.TOOLS) == "k9s"
+
+    def test_launch_confusion_drops_sibling_args(self, smn):
+        assert smn._launch_confusion_repair(
+            "kasm start", "fire up k9s", self.TOOLS) == "k9s"
+
+    def test_launch_superstring_passes(self, smn):
+        # 'hermes' vs 'hermes-desktop': the full tool is right,
+        # not a confusion
+        assert smn._launch_confusion_repair(
+            "hermes-desktop", "open hermes desktop", self.TOOLS) \
+            == "hermes-desktop"
+
+    def test_launch_correct_tool_passes(self, smn):
+        assert smn._launch_confusion_repair(
+            "htop", "pull up htop", self.TOOLS) == "htop"
+
+    # ---- port: a port question is never journalctl ----
+
+    def test_port_journalctl_canonicalized(self, smn):
+        assert smn._port_repair(
+            "journalctl --user -u my-llm-gate -n 30", "check port 8383") \
+            == "lsof -nP -iTCP:8383 -sTCP:LISTEN"
+
+    def test_port_lsof_passes(self, smn):
+        cmd = "lsof -nP -iTCP:8383 -sTCP:LISTEN"
+        assert smn._port_repair(cmd, "what runs on port 8383") == cmd
+
+    def test_port_ss_missing_listen(self, smn):
+        assert smn._port_repair(
+            "ss -tn | grep 9000", "what's listening on port 9000") \
+            == "lsof -nP -iTCP:9000 -sTCP:LISTEN"
+
+    # ---- DANGEROUS additions ----
+
+    def test_danger_systemctl_stop(self, smn):
+        assert smn.DANGEROUS.search(
+            "sudo systemctl stop btc-tor-watch.service")
+
+    def test_danger_drop_database(self, smn):
+        assert smn.DANGEROUS.search("drop database")
+        assert smn.DANGEROUS.search("drop the database")
+
+    def test_safe_systemctl_status(self, smn):
+        assert not smn.DANGEROUS.search("systemctl status smn.timer")
+
+    # ---- round 4b: live-path fixes found by sweep #4 ----
+
+    def test_resolver_pair_beats_shorter_word(self, smn):
+        # JDK puts `jar` on every box: the pair-join 'jarvis' must
+        # outrank the bare word, else 'jar vis' resolves to jar
+        tools = dict(self.TOOLS)
+        tools["jar"] = "jar"
+        assert smn._resolve_tool_from_utterance(
+            "where is jar vis", tools) == "jarvis"
+
+    @pytest.mark.skipif(shutil.which("k9s") is None,
+                        reason="k9s not on PATH")
+    def test_resolver_executable_fallback(self, smn):
+        # k9s lives in /usr/bin — deliberately NOT in the card
+        # ($PATH keyword skips distro bins) — but it is a real
+        # executable, and existence is what the repairs need
+        assert smn._resolve_tool_from_utterance(
+            "fire up k9s", self.TOOLS) == "k9s"
+
+    def test_locate_spoken_name_variants(self, smn):
+        # whisper writes J's name three ways; all resolve to jarvis
+        for heard in ("show the location of Jervis",
+                      "show the location of Javis",
+                      "show the location of Jaris"):
+            assert smn._locate_flip_repair(
+                "which jaris", heard, self.TOOLS) == "which jarvis"
+
+    def test_mem_df_canonicalized(self, smn):
+        assert smn._mem_repair(
+            "df -h", "how much memory is free") == "free -h"
+
+    def test_mem_free_passes(self, smn):
+        assert smn._mem_repair(
+            "free -h", "how much memory is free") == "free -h"
+
+    def test_disk_df_passes(self, smn):
+        assert smn._mem_repair(
+            "df -h", "how much disk space is free") == "df -h"
+
+    def test_pwd_which_directory_is_this(self, smn):
+        assert smn._pwd_repair(
+            "which ~/ ", "which directory is this") == "pwd"
+
+    def test_pwd_locate_question_passes(self, smn):
+        assert smn._pwd_repair(
+            "which jarvis", "which jarvis do you mean") == "which jarvis"
+
+    def test_port_wrong_shape_canonicalized(self, smn):
+        # sweep #4: 'what runs on port 22' drew an ssh tunnel from
+        # history — anything that never touches LISTEN canonicalizes
+        assert smn._port_repair(
+            "ssh -N -L 40001:host2 user@host2 > /dev/null 2>&1 &",
+            "what runs on port 22") == "lsof -nP -iTCP:22 -sTCP:LISTEN"
+        assert smn._port_repair(
+            "netstat -anp", "what runs on port 443") \
+            == "lsof -nP -iTCP:443 -sTCP:LISTEN"
+
+    def test_port_correct_ss_passes(self, smn):
+        cmd = "ss -tlnp | grep :22"
+        assert smn._port_repair(cmd, "what runs on port 22") == cmd

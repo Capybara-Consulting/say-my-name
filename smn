@@ -43,6 +43,7 @@ import difflib
 import json
 import os
 import re
+import shutil
 import string
 import subprocess
 import sys
@@ -135,7 +136,9 @@ DANGEROUS = re.compile(
     r"(\brm\s+(-[a-zA-Z]*[rRf][a-zA-Z]*\s*)+|\brm\s[^|;&]*[*?]|\bfind\b[^|;&]*-delete|"
     r"\bdd\b|\bmkfs\b|\bshred\b|"
     r">\s*/dev/(sd|nvme)|chmod\s+-R\s+0+|curl[^|]*\|\s*(ba)?sh|"
-    r"wget[^|]*\|\s*(ba)?sh|forkbomb|:\(\)\{)",
+    r"wget[^|]*\|\s*(ba)?sh|forkbomb|:\(\)\{|"
+    r"\bsystemctl\s+(stop|restart|disable|mask)\b|"
+    r"\bdrop\s+(the\s+)?(db|database|table)\b)",
     re.IGNORECASE)
 
 # History lines that mention secrets never enter the card.
@@ -502,30 +505,312 @@ def _view_clause_repair(cmd, utterance, tools=None):
     if not re.search(r"\b(open|show|read|view|see|look at)\b",
                      utterance, re.I):
         return cmd
-    if len(cmd.split()) != 1:
-        return cmd
     tools = tools if tools is not None else _tool_names()
-    exact = tools.get(_norm_name(cmd))
-    if exact and exact == cmd:
-        fixed = "less $(which %s)" % exact
-        sys.stderr.write("view-clause repair: %r -> %r\n" % (cmd, fixed))
-        return fixed
+    toks = cmd.split()
+    if len(toks) == 1:
+        exact = tools.get(_norm_name(cmd))
+        if exact and exact == cmd:
+            fixed = "less $(which %s)" % exact
+            sys.stderr.write("view-clause repair: %r -> %r\n" % (cmd, fixed))
+            return fixed
+        return cmd
+    # the model echoed the whole request back as the 'command' (the
+    # sweep's view_clause class): resolve the tool the clause names
+    # and answer less $(which X) instead of prose to the shell
+    if " ".join(toks).lower() == " ".join(utterance.split()).lower():
+        tool = _resolve_tool_from_utterance(utterance, tools)
+        if tool:
+            fixed = "less $(which %s)" % tool
+            sys.stderr.write("view-clause repair (verbatim): %r -> %r\n"
+                             % (cmd, fixed))
+            return fixed
     return cmd
 
 
 def _port_repair(cmd, utterance):
-    """A port-listening question answered with 'ss -t' flags missing
-    -l (the listen queue) silently finds nothing ('ss -tn | grep |
-    wc -l' -> 0). Canonicalize the broken form to lsof's; correct
-    ss/lsof answers pass through untouched."""
-    if not re.search(r"listening on port \d+", utterance, re.I):
+    """A port question is never a log question and never answered by
+    'ss -t' without -l (the listen queue silently finds nothing).
+    'check port N' / 'what runs on port N' drew journalctl twice in
+    the sweep; both broken shapes canonicalize to lsof's LISTEN form.
+    Correct ss/lsof answers pass through untouched."""
+    m = re.search(r"\bport\s+(\d+)\b", utterance, re.I)
+    if not m:
         return cmd
+    if "journalctl" in cmd:
+        fixed = "lsof -nP -iTCP:%s -sTCP:LISTEN" % m.group(1)
+        sys.stderr.write("port repair: %r -> %r\n" % (cmd, fixed))
+        return fixed
     if "ss -t" in cmd and not any(x in cmd for x in ("-tl", "-tln", "-tul")):
-        m = re.search(r"port (\d+)", utterance, re.I)
-        if m:
-            fixed = "lsof -nP -iTCP:%s -sTCP:LISTEN" % m.group(1)
-            sys.stderr.write("port repair: %r -> %r\n" % (cmd, fixed))
-            return fixed
+        fixed = "lsof -nP -iTCP:%s -sTCP:LISTEN" % m.group(1)
+        sys.stderr.write("port repair: %r -> %r\n" % (cmd, fixed))
+        return fixed
+    # question-form port questions answered with anything that never
+    # touches the listen state (the sweep drew an ssh tunnel straight
+    # out of history): canonicalize to lsof's LISTEN form
+    if (re.match(r"^(?:what|which|check|is|show)\b.*\bport\s+\d+\b",
+                 utterance.strip(), re.I)
+            and "lsof" not in cmd and "ss " not in cmd
+            and "-tln" not in cmd):
+        fixed = "lsof -nP -iTCP:%s -sTCP:LISTEN" % m.group(1)
+        sys.stderr.write("port repair (wrong shape): %r -> %r\n"
+                         % (cmd, fixed))
+        return fixed
+    return cmd
+
+
+# --- round 4 (11-29 sweep receipts) ------------------------------------
+
+# Spoken respells that speech (or Whisper) produces for card tools,
+# consulted by the tool-resolution helper. Receipt-driven: J says
+# "pull up canines" and the transcript lands exactly that way
+# (fire.log 11-29 19:37); 'chasm' is the original live incident.
+SPOKEN_TOOL = {
+    "kay nines": "k9s", "kay 9s": "k9s", "kay9s": "k9s",
+    "canines": "k9s", "canine": "k9s", "chasm": "kasm",
+    "javis": "jarvis", "jervis": "jarvis", "jaris": "jarvis",
+}
+
+
+def _resolve_tool_from_utterance(utterance, tools=None):
+    """The card tool an utterance names, matched by spoken respell,
+    consecutive-word join ('jar vis' -> jarvis), exact word, or
+    de-hyphenated word — longest evidence first, so the JDK's `jar`
+    never beats the pair-join 'jarvis'. A single word that misses the
+    card may still resolve if it is a REAL executable on the live
+    PATH (k9s lives in /usr/bin, which the card deliberately skips):
+    existence, not carding, is what the locate/launch repairs need.
+    Returns the executable spelling, or None."""
+    tools = tools if tools is not None else _tool_names()
+    low = utterance.lower()
+    for phrase, key in SPOKEN_TOOL.items():
+        if phrase in low:
+            low = low.replace(phrase, " %s " % key)
+    words = re.findall(r"[a-z0-9][a-z0-9-]*", low)
+    dehyph = [w.replace("-", "") for w in words]
+    for i in range(len(words) - 1):
+        joined = words[i] + words[i + 1]
+        if joined in tools:
+            return tools[joined]
+    for w in words:
+        if w in tools:
+            return tools[w]
+    for w in dehyph:
+        if w in tools:
+            return tools[w]
+    for w in words:
+        # fallback: a word that misses the card may still resolve if it
+        # is a REAL executable (k9s lives in /usr/bin, which the card
+        # skips). Digit-or-hyphen required — plain English words are
+        # never tool references, and /usr/bin is full of them ('which',
+        # 'fire', 'file' all exist and all hijacked repairs once).
+        if len(w) >= 3 and re.search(r"[\d-]", w) and shutil.which(w):
+            return w
+    return None
+
+
+def _cov_hit(cand):
+    """Full-coverage candidate: the directory's OWN name is entirely
+    inside the description. 'Code' is four letters and can never reach
+    the >=8 score gate; whole-name containment is strong evidence at
+    any length. (Substrings under 4 chars are never scored, so 1-3
+    letter names stay invisible — intentional: too risky to snap.)"""
+    name = _norm_name(cand[1].split("/")[-1])
+    return bool(name) and cand[0] >= len(name)
+
+
+def _pwd_repair(cmd, utterance):
+    """'which directory is this' is WHERE-am-I; the model answered
+    `which ~/` (the locate form). WHERE-am-I phrasings canonicalize
+    to pwd when the answer went out as a which-lookup."""
+    if not cmd.strip().startswith("which "):
+        return cmd
+    if not re.search(
+            r"\b(?:which|what) (?:directory|folder|dir) (?:is this|am i)\b",
+            utterance, re.I):
+        return cmd
+    sys.stderr.write("pwd repair: %r -> %r\n" % (cmd, "pwd"))
+    return "pwd"
+
+
+def _mem_repair(cmd, utterance):
+    """'how much memory is free' answered with df — RAM and disk are
+    different questions with different tools (the sweep's mem class).
+    Memory questions answered with df canonicalize to free -h; real
+    free answers and disk questions pass through untouched."""
+    if not re.search(r"\b(memory|ram|mem)\b", utterance, re.I):
+        return cmd
+    if not re.match(r"^df\b", cmd.strip()):
+        return cmd
+    sys.stderr.write("mem repair: %r -> %r\n" % (cmd, "free -h"))
+    return "free -h"
+
+
+def _locate_flip_repair(cmd, utterance, tools=None):
+    """'which is the X' / 'locate the X' / 'where is X' ask WHERE the
+    tool IS. The sweep's biggest cluster (8): the model answered by
+    RUNNING the tool ('locate the kasm' -> kasm), pointing at an
+    invented path ('show me where demo-record' -> less /long/path),
+    or grabbing a sibling from history ('Kay Nines' -> which
+    a100-session). When a locate question names a card tool, the only
+    answer is `which X`."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    if re.search(r"\bconfig\b", utterance, re.I):
+        return cmd
+    if not re.match(
+            r"^(which|where|locate|show me where|show the location|"
+            r"find the path|what(?:')?s the path)\b",
+            utterance.strip(), re.I):
+        return cmd
+    tools = tools if tools is not None else _tool_names()
+    tool = _resolve_tool_from_utterance(utterance, tools)
+    if not tool:
+        return cmd
+    m = re.match(r"^which\s+(\S+)", cmd)
+    if m and _norm_name(re.sub(r"\.(sh|py)$", "", m.group(1))) \
+            == _norm_name(tool):
+        return cmd  # already the locate answer
+    fixed = "which %s" % tool
+    sys.stderr.write("locate-flip repair: %r -> %r\n" % (cmd, fixed))
+    return fixed
+
+
+def _view_bare_tool_repair(cmd, utterance, tools=None):
+    """'read the X' / 'cat the X file' / 'look at the code of X' ask
+    for the tool's FILE; a bare-tool answer RUNS it instead. A file
+    verb (read/cat/view/see/look at/display/show) with a file noun —
+    or read/cat bare — plus a named card tool force the $(which X)
+    view form. Locate words, config, launch verbs never reach here."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    if re.search(r"\b(location|path|where|which|installed|config)\b",
+                 utterance, re.I):
+        return cmd
+    noun = bool(re.search(
+        r"\b(code|source|script|file|program|tool)\b", utterance, re.I))
+    verb = bool(re.search(
+        r"\b(read|cat|view|see|look at|display|show)\b", utterance, re.I))
+    readish = bool(re.search(r"\b(read|cat)\b", utterance, re.I))
+    if not ((noun and verb) or readish):
+        return cmd
+    tools = tools if tools is not None else _tool_names()
+    tool = _resolve_tool_from_utterance(utterance, tools)
+    if not tool or "$(which %s)" % tool in cmd:
+        return cmd
+    fixed = "cat $(which %s)" % tool
+    sys.stderr.write("view-bare repair: %r -> %r\n" % (cmd, fixed))
+    return fixed
+
+
+def _cd_intent_repair(cmd, utterance, cwd=None):
+    """'enter the event alpha repository' answered with the bare tool
+    (event-alpha) or a git-clone placeholder does not just miss — it
+    RUNS something. When the utterance is unambiguous cd intent (cd
+    verb + repository/directory/folder noun) and the answer is NOT a
+    cd, resolve the described directory from cwd's real subdirs and
+    answer `cd <dir>`. No clear unique match -> hands off (honest)."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    if cmd.split()[0] == "cd":
+        return cmd
+    if not (re.search(r"\b(change directory|change into|move into|"
+                      r"go into|enter|cd to|cd into|navigate to)\b",
+                      utterance, re.I)
+            and re.search(r"\b(repositor\w*|director\w*|folder)\b",
+                          utterance, re.I)):
+        return cmd
+    cwd = cwd or os.getcwd()
+    cands = [(_desc_score(d, utterance), d) for d in _desc_candidates(cwd)]
+    cands = [c for c in cands if c[0] >= 8 or _cov_hit(c)]
+    if not cands:
+        return cmd
+    cands.sort(key=lambda c: (-c[0], len(c[1])))
+    if (len(cands) > 1 and cands[1][0] >= cands[0][0] - 2
+            and not (_cov_hit(cands[0]) and not _cov_hit(cands[1]))):
+        return cmd
+    fixed = "cd " + cands[0][1]
+    sys.stderr.write("cd-intent repair: %r -> %r\n" % (cmd, fixed))
+    return fixed
+
+
+def _cd_up_repair(cmd, utterance):
+    """'parent directory' / 'back one level' are NAVIGATION; the bare
+    noun-phrase form drew pwd (the WHERE-am-I answer) three times in
+    the sweep. When the words say up/back-one and the answer is pwd,
+    it is cd .. — pwd survives only for WHERE-am-I phrasings."""
+    if cmd.strip() != "pwd":
+        return cmd
+    if not re.search(
+            r"\b(parent directory|go (back|up)( one level| a level|"
+            r" a directory| one| a dir)?|back (a |one )?level|"
+            r"one level up|up (a|one) (level|dir)|cd up)\b",
+            utterance, re.I):
+        return cmd
+    sys.stderr.write("cd-up repair: %r -> %r\n" % (cmd, "cd .."))
+    return "cd .."
+
+
+def _launch_confusion_repair(cmd, utterance, tools=None):
+    """'launch k9s' answered with the confusable sibling (kasm) — one
+    homophone apart. When a launch-class verb names card tool T and
+    the answer's first token is a DIFFERENT card tool U (never a
+    superstring of T: 'hermes' vs 'hermes-desktop' is the right tool,
+    not confusion), snap the whole answer to T — arguments written
+    for the wrong tool are meaningless ('kasm start' is not k9s)."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    if not re.search(
+            r"\b(launch|fire up|start up|pull up|open|run|invoke)\b",
+            utterance, re.I):
+        return cmd
+    tools = tools if tools is not None else _tool_names()
+    tool = _resolve_tool_from_utterance(utterance, tools)
+    if not tool:
+        return cmd
+    bare = re.sub(r"^(\./)?", "", cmd.split()[0])
+    bare = re.sub(r"\.(sh|py)$", "", bare)
+    n = _norm_name(bare)
+    if n not in tools or tools[n] == tool:
+        return cmd
+    tn, un = _norm_name(tool), n
+    if tn.startswith(un) or un.startswith(tn):
+        return cmd
+    sys.stderr.write("launch-confusion repair: %r -> %r\n" % (cmd, tool))
+    return tool
+
+
+def _prose_guard(cmd, utterance):
+    """Non-terminal asks (jokes, poems) must degrade to UNKNOWN. The
+    model satisfied them with echo one-liners (twice in the sweep)
+    and once typed its own refusal text as a shell command — both are
+    invention; UNKNOWN is honest and the shell never sees it."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    if re.match(r"^(i'?m sorry|i am sorry|sorry,|i can'?t|i cannot|"
+                r"i can not|i won'?t|as an ai)",
+                cmd.strip(), re.I):
+        sys.stderr.write("prose guard (refusal text): %r\n" % cmd)
+        return "UNKNOWN (model refusal text)"
+    if (re.search(r"\b(joke|poem|poetry|haiku|story|riddle|song|"
+                  r"lullaby|fun fact)\b", utterance, re.I)
+            and re.match(r"^(echo|printf|say|tee)\b", cmd.strip())):
+        sys.stderr.write("prose guard: %r\n" % cmd)
+        return "UNKNOWN (non-terminal request)"
+    return cmd
+
+
+def _verbatim_guard(cmd, utterance):
+    """A model that returns the request itself as the 'command' has no
+    answer. Six-plus words surviving every repair verbatim is prose
+    headed for the shell — degrade to UNKNOWN. Short echoes ('ls' for
+    'ls', 'git status') are legitimate and pass."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    if (len(cmd.split()) >= 6
+            and " ".join(cmd.split()).lower()
+            == " ".join(utterance.split()).lower()):
+        sys.stderr.write("verbatim guard: %r\n" % cmd)
+        return "UNKNOWN (request echoed verbatim)"
     return cmd
 
 
@@ -602,18 +887,25 @@ def _cd_target_repair(cmd, utterance, cwd=None):
             desc = base.group(1)
             cands = [(_desc_score(d, desc), d)
                      for d in _desc_candidates(cwd)]
-            cands = [c for c in cands if c[0] >= 8]
+            cands = [c for c in cands if c[0] >= 8 or _cov_hit(c)]
             cands.sort(key=lambda c: (-c[0], len(c[1])))
             exists = os.path.isdir(tp)
             if cands:
+                cov0 = _cov_hit(cands[0])
                 tie_bad = (len(cands) > 1
                            and cands[1][0] >= cands[0][0] - 2
+                           and not (cov0 and not _cov_hit(cands[1]))
                            and cands[1][1].split("/")[-1]
                            != cands[0][1].split("/")[-1])
                 own = (_desc_score(os.path.basename(tp.rstrip("/")),
                                    utterance)
                        if exists else -1)
-                if not tie_bad and (not exists or own <= cands[0][0] - 6):
+                own_cov = (exists
+                           and own >= len(_norm_name(
+                               os.path.basename(tp.rstrip("/")))))
+                if not tie_bad and (not exists
+                                    or own <= cands[0][0] - 6
+                                    or (cov0 and not own_cov)):
                     fixed = "cd " + cands[0][1]
                     sys.stderr.write(
                         "cd-target repair v2: %r -> %r\n" % (cmd, fixed))
@@ -765,12 +1057,24 @@ def finalize(cmd, utterance, cwd=None):
     round-trip."""
     cmd = _snap_tool_tokens(cmd, utterance, cwd)
     cmd = _view_clause_repair(cmd, utterance)
+    cmd = _pwd_repair(cmd, utterance)
+    cmd = _view_bare_tool_repair(cmd, utterance)
     cmd = _port_repair(cmd, utterance)
+    cmd = _cd_intent_repair(cmd, utterance, cwd)
     cmd = _cd_case_repair(cmd, cwd)
     cmd = _cd_target_repair(cmd, utterance, cwd)
+    cmd = _cd_up_repair(cmd, utterance)
     cmd = _size_query_repair(cmd, utterance)
+    cmd = _mem_repair(cmd, utterance)
     cmd = _exact_reference_repair(cmd, utterance)
+    # locate-flip AFTER exact-ref: its rewrite is final — exact-ref
+    # would otherwise degrade 'which jarvis' back to 'which jar' for
+    # the split-word transcript 'jar vis' (JDK's jar is a real tool)
+    cmd = _locate_flip_repair(cmd, utterance)
     cmd = _view_clause_repair(cmd, utterance)
+    cmd = _launch_confusion_repair(cmd, utterance)
+    cmd = _prose_guard(cmd, utterance)
+    cmd = _verbatim_guard(cmd, utterance)
     cmd = _quote_balance_guard(cmd)
     return cmd
 
