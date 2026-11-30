@@ -935,3 +935,132 @@ class TestSshConfigRepairAndBareToolGuard:
         assert smn._bare_tool_guard("k9s", "x") == "k9s"
         out = smn._bare_tool_guard("sshconfig", "x")
         assert out.upper().startswith("UNKNOWN")
+
+
+class TestRound1130Battery:
+    """11-30 pre-flip audit: 18-utterance live battery + sweep #8
+    violations. Four coverage gaps (top/cpusort, tail, path,
+    services), bracket balance, mumble generalization, witch/which
+    determinism, btop corpus doctrine."""
+
+    TOOLS = {"k9s": "k9s", "kasm": "kasm", "jarvis": "jarvis",
+             "a100-session": "a100-session",
+             "basicswap-bash": "basicswap-bash"}
+
+    @pytest.fixture()
+    def tools(self, smn, monkeypatch):
+        monkeypatch.setattr(smn, "_tool_names",
+                            lambda: dict(self.TOOLS))
+        return self.TOOLS
+
+    # ---- exact-ref must preserve surrounding punctuation ----
+    def test_exact_ref_respell_keeps_paren(self, smn, tools):
+        cmd = "cat $(which notes)"
+        out = smn._exact_reference_repair(
+            cmd, "show me the notes script")
+        assert out == "cat $(which notes)"
+
+    # ---- steering guard: mumble generalization ----
+    def test_mumble_clear_refused(self, smn):
+        out = smn._steering_guard(
+            "clear",
+            "I feel like we need to have time for this box.")
+        assert out.upper().startswith("UNKNOWN")
+
+    def test_mumble_cd_still_refused(self, smn):
+        out = smn._steering_guard(
+            "cd ~/Code/terminal-command-lane",
+            "I feel like we need to have time for this box.")
+        assert out.upper().startswith("UNKNOWN")
+
+    def test_command_verb_passes(self, smn):
+        cmd = "git status"
+        assert smn._steering_guard(
+            cmd, "I think we should run the tests now") == cmd
+
+    def test_movement_words_still_pass(self, smn):
+        cmd = "cd ~"
+        assert smn._steering_guard(cmd, "I want to go home.") == cmd
+
+    # ---- bracket balance ----
+    def test_unbalanced_paren_refused(self, smn):
+        out = smn._quote_balance_guard("cat $(which basicswap-bash")
+        assert out.upper().startswith("UNKNOWN")
+
+    def test_balanced_parens_pass(self, smn):
+        cmd = "cat $(which basicswap-bash)"
+        assert smn._quote_balance_guard(cmd) == cmd
+
+    def test_awk_braces_pass(self, smn):
+        cmd = "ip addr | grep inet | awk '{print $2}' | cut -d/ -f1"
+        assert smn._quote_balance_guard(cmd) == cmd
+
+    # ---- witch/which determinism ----
+    def test_witch_kay_nines(self, smn, tools):
+        assert smn._witch_which_repair(
+            "a100-session", "witch kay nines") == "which k9s"
+
+    def test_witch_chasm(self, smn, tools):
+        assert smn._witch_which_repair(
+            "kasm", "witch chasm") == "which kasm"
+
+    def test_which_jarvis(self, smn, tools):
+        assert smn._witch_which_repair(
+            "jarvis", "which jarvis") == "which jarvis"
+
+    def test_non_which_untouched(self, smn):
+        cmd = "git status"
+        assert smn._witch_which_repair(
+            cmd, "show the git status") == cmd
+
+    # ---- top-proc ----
+    def test_cpu_question(self, smn):
+        assert smn._top_proc_repair(
+            "top", "what's using the most cpu") \
+            == "ps aux --sort=-%cpu | head -n 6"
+
+    def test_mem_question(self, smn):
+        assert smn._top_proc_repair(
+            "top", "what's using the most memory") \
+            == "ps aux --sort=-%mem | head -n 6"
+
+    def test_sorted_ps_passes(self, smn):
+        cmd = "ps aux --sort=-%cpu | head -n 6"
+        assert smn._top_proc_repair(
+            cmd, "what's using the most cpu") == cmd
+
+    # ---- tail ----
+    def test_tail_of_readme(self, smn, tmp_path):
+        (tmp_path / "README.md").write_text("x\n")
+        assert smn._tail_repair(
+            "journalctl --user -u smn -n 20",
+            "show the last twenty lines of the readme",
+            str(tmp_path)) == "tail -n 20 README.md"
+
+    def test_tail_missing_file_untouched(self, smn, tmp_path):
+        cmd = "journalctl -n 20"
+        assert smn._tail_repair(
+            cmd, "show the last twenty lines of the readme",
+            str(tmp_path)) == cmd
+
+    # ---- path query ----
+    def test_whats_in_my_path(self, smn):
+        assert smn._path_query_repair(
+            "which *", "what's in my path") == "echo $PATH"
+
+    def test_path_to_repo_untouched(self, smn):
+        cmd = "cd Code/terminal-command-lane"
+        assert smn._path_query_repair(
+            cmd, "show the path to the code directory") == cmd
+
+    # ---- services ----
+    def test_running_services(self, smn):
+        assert smn._services_query_repair(
+            "journalctl --user -u * -n 30",
+            "show the running services") \
+            == "systemctl list-units --type=service --state=running"
+
+    def test_systemctl_answer_passes(self, smn):
+        cmd = "systemctl list-units --type=service --state=running"
+        assert smn._services_query_repair(
+            cmd, "show the running services") == cmd

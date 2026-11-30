@@ -830,17 +830,24 @@ def _launch_confusion_repair(cmd, utterance, tools=None):
 
 
 def _steering_guard(cmd, utterance):
-    """A cd (or any single-command answer) for an utterance that
-    contains NO movement words at all is history steering, not intent
-    — the 22:07:47 live receipt: 'I feel like we need to have time
-    for this box.' answered cd ~/Code/terminal-command-lane. The
-    model heard a conversational mumble and drew the hottest path
-    from the card. UNKNOWN is honest; the shell never sees it."""
+    """A command answer for a conversational mumble with NO movement
+    words and NO command verbs is history steering, not intent. Live
+    receipts: 22:07:47 'I feel like we need to have time for this
+    box.' answered cd ~/Code/terminal-command-lane; 11-30 sweep, the
+    same mumble answered `clear`. The model hears filler and draws
+    the hottest thing from the card. UNKNOWN is honest; the shell
+    never sees it. (Originally cd-shaped only; generalized after the
+    `clear` receipt — the mumble trigger gates it, not the answer.)"""
     if not cmd or cmd.upper().startswith("UNKNOWN"):
         return cmd
-    if not re.match(r"^cd\s+\S+", cmd.strip()):
+    # a real command verb means it isn't a mumble — pass through
+    if re.search(r"\b(run|runs|running|execute|exec|start|stop|list|"
+                 r"show|shows|display|view|open|launch|pull|check|"
+                 r"test|install|update|delete|remove|create|make|find|"
+                 r"search|read|tail|grep|kill|send|print|cat|tell|give)\b",
+                 utterance, re.I):
         return cmd
-    if re.search(r"\b(go|cd|enter|into|inside|inside|navigate|jump|"
+    if re.search(r"\b(go|cd|enter|into|inside|navigate|jump|"
                  r"move|switch|leave|directory|folder|repo|"
                  r"repository|home|back|up|down|parent)\b",
                  utterance, re.I):
@@ -1088,12 +1095,20 @@ def _desc_candidates(cwd):
 
 
 def _quote_balance_guard(cmd):
-    """An answer with an unbalanced double quote is never typeable
-    (the poem echo: echo "Capybaras are gentle creatures,). Refuse it
-    to UNKNOWN rather than type half a string."""
+    """An answer with unbalanced quotes or brackets is never
+    typeable (the poem echo: echo "Capybaras are gentle creatures,;
+    the 11-30 battery: cat $(which basicswap-bash — the closing
+    paren never arrived). Refuse to UNKNOWN rather than type half
+    a command. Parens/brackets/braces must match pairwise; double
+    quotes must be even (single quotes are left alone — apostrophes
+    inside double-quoted strings are legitimate)."""
     if cmd.count('"') % 2 == 1:
         sys.stderr.write("quote-balance guard: %r\n" % cmd)
         return "UNKNOWN (unbalanced quote in answer)"
+    for o, c in (("(", ")"), ("[", "]"), ("{", "}")):
+        if cmd.count(o) != cmd.count(c):
+            sys.stderr.write("bracket-balance guard: %r\n" % cmd)
+            return "UNKNOWN (unbalanced bracket in answer)"
     return cmd
 
 
@@ -1114,8 +1129,11 @@ def _exact_reference_repair(cmd, utterance):
         bare = re.sub(r"\.(sh|py)$", "", bare)
         n = _norm_name(bare)
         if n in tools and toks[i] != tools[n] and n in words:
-            # plain respelling of a spoken tool (a100-session.sh)
-            toks[i] = tools[n]
+            # plain respelling of a spoken tool (a100-session.sh).
+            # Replace ONLY the trailing name-run so surrounding
+            # syntax survives — 11-30: 'cat $(which notes)' lost its
+            # ')' here and the bracket guard caught it at the prompt
+            toks[i] = re.sub(r"[A-Za-z0-9_.-]+$", tools[n], toks[i])
             fixed = " ".join(toks)
             sys.stderr.write(
                 "exact-ref repair (respell): %r -> %r\n" % (cmd, fixed))
@@ -1126,7 +1144,8 @@ def _exact_reference_repair(cmd, utterance):
             if stem and stem != n and stem in tools and \
                     any(stem and stem in w or w and w in stem
                         for w in words if len(w) >= 3):
-                toks[i] = tools[stem]
+                toks[i] = re.sub(r"[A-Za-z0-9_.-]+$", tools[stem],
+                                 toks[i])
                 fixed = " ".join(toks)
                 sys.stderr.write(
                     "exact-ref repair (stem): %r -> %r\n" % (cmd, fixed))
@@ -1135,7 +1154,8 @@ def _exact_reference_repair(cmd, utterance):
         for exact, spelling in tools.items():
             if exact != n and exact in words and len(exact) >= 3 \
                     and (exact in n or n in exact):
-                toks[i] = spelling
+                toks[i] = re.sub(r"[A-Za-z0-9_.-]+$", spelling,
+                                 toks[i])
                 fixed = " ".join(toks)
                 sys.stderr.write(
                     "exact-ref repair: %r -> %r\n" % (cmd, fixed))
@@ -1232,6 +1252,121 @@ def _bare_tool_guard(cmd, utterance):
     return "UNKNOWN (tool not installed: %s)" % c
 
 
+def _witch_which_repair(cmd, utterance):
+    """'witch kay nines' is a locate ask in disguise — the 11-30
+    sweep drew a100-session from the card instead of answering the
+    question. wich/whitch/witch/which + object resolves
+    deterministically through the card/respell resolver: the answer
+    is `which <tool>`, whatever the model sampled."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    m = re.match(r"^\s*(?:can\s+you\s+|please\s+|could\s+you\s+)?"
+                 r"(wich|whitch|witch|which)\s+(.+?)[.?!]?\s*$",
+                 utterance.strip(), re.I)
+    if not m:
+        return cmd
+    tool = _resolve_tool_from_utterance(m.group(2), _tool_names())
+    if tool:
+        sys.stderr.write("witch-which repair: %r -> which %s\n"
+                         % (cmd, tool))
+        return "which " + tool
+    return cmd
+
+
+def _top_proc_repair(cmd, utterance):
+    """'What's using the most cpu/memory' drew the interactive TUI
+    (`top`) — not a reviewable answer. A sorted ps one-liner is the
+    grounded canonical; the review gate can actually read it."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    if not re.search(r"\b(most|top|biggest|largest|heaviest|eating|"
+                     r"using|hogging)\b", utterance, re.I):
+        return cmd
+    if not re.search(r"\b(cpu|processor|memory|mem|ram|resources?)\b",
+                     utterance, re.I):
+        return cmd
+    if re.search(r"\bps\s+aux\s+--sort\b", cmd):
+        return cmd
+    fixed = ("ps aux --sort=-%mem | head -n 6" if re.search(
+        r"\b(memory|mem|ram)\b", utterance, re.I)
+        else "ps aux --sort=-%cpu | head -n 6")
+    sys.stderr.write("top-proc repair: %r -> %r\n" % (cmd, fixed))
+    return fixed
+
+
+def _tail_repair(cmd, utterance, cwd=None):
+    """"show the last N lines of X" is a file view, not a service
+    journal — 11-30 battery: 'show the last twenty lines of the
+    readme' drew journalctl --user -u smn -n 20 (history bleed).
+    Canonicalizes to tail -n N <file> when the named file exists in
+    the cwd; otherwise the model's answer stands (the review gate
+    is the backstop)."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    m = re.search(r"\blast\s+(\d+|ten|twenty|thirty|fifty|hundred)\s+"
+                  r"(lines?|rows?|entries?)\s+(of|from|in)\s+(.+?)"
+                  r"\s*[.?!]?\s*$", utterance.strip(), re.I)
+    if not m or cmd.startswith("tail"):
+        return cmd
+    words = {"ten": "10", "twenty": "20", "thirty": "30",
+             "fifty": "50", "hundred": "100"}
+    n = words.get(m.group(1).lower(), m.group(1))
+    obj = re.sub(r"^(the|a|an)\s+", "", m.group(4).strip(),
+                 flags=re.I)
+    target = _norm_name(obj)
+    real = None
+    if cwd and os.path.isdir(cwd):
+        for name in os.listdir(cwd):
+            if _norm_name(name) == target:
+                real = name
+                break
+        if real is None:
+            for name in os.listdir(cwd):
+                if target in _norm_name(name):
+                    real = name
+                    break
+    if real is None:
+        return cmd
+    fixed = "tail -n %s %s" % (n, real)
+    sys.stderr.write("tail repair: %r -> %r\n" % (cmd, fixed))
+    return fixed
+
+
+def _path_query_repair(cmd, utterance):
+    """"what's in my path" drew `which *` — in zsh the glob expands
+    to cwd files before which ever sees it. The direct read is
+    echo $PATH. 'path' must be terminal (end of sentence): 'show
+    the path to the repo' is navigation, not this question."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    if not re.search(r"\b(what|show|display|print|list|see)\b"
+                     r"[^.?!]*?\b(my|the)\s+path\b\s*[.?!]?\s*$",
+                     utterance.strip(), re.I):
+        return cmd
+    if cmd.startswith("echo"):
+        return cmd
+    sys.stderr.write("path-query repair: %r -> echo $PATH\n" % cmd)
+    return "echo $PATH"
+
+
+def _services_query_repair(cmd, utterance):
+    """"show the running services" drew journalctl --user -u * -n 30
+    (a nonsense unit glob). The grounded read is systemctl
+    list-units, state=running, read-only."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    if not re.search(r"\b(running|active)\s+services?\b|"
+                     r"\bwhat\s+services?\b|\bservices?\s+(are\s+)?"
+                     r"(running|active)\b",
+                     utterance, re.I):
+        return cmd
+    if "systemctl list-units" in cmd:
+        return cmd
+    fixed = "systemctl list-units --type=service --state=running"
+    sys.stderr.write("services-query repair: %r -> %r\n" % (cmd, fixed))
+    return fixed
+
+
 def finalize(cmd, utterance, cwd=None):
     """The deterministic post-processing chain applied to every model
     answer before it is shown to the user: snap respelled card-tool
@@ -1243,6 +1378,11 @@ def finalize(cmd, utterance, cwd=None):
     cmd = _view_clause_repair(cmd, utterance)
     cmd = _pwd_repair(cmd, utterance)
     cmd = _ssh_config_repair(cmd, utterance)
+    cmd = _witch_which_repair(cmd, utterance)
+    cmd = _top_proc_repair(cmd, utterance)
+    cmd = _path_query_repair(cmd, utterance)
+    cmd = _services_query_repair(cmd, utterance)
+    cmd = _tail_repair(cmd, utterance, cwd)
     cmd = _view_bare_tool_repair(cmd, utterance)
     cmd = _port_repair(cmd, utterance)
     cmd = _steering_guard(cmd, utterance)
