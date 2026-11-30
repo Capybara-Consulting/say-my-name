@@ -1028,7 +1028,7 @@ def _cd_target_repair(cmd, utterance, cwd=None):
 
 
 def _size_query_repair(cmd, utterance):
-    """""biggest/largest FILE" questions sometimes draw the
+    """"biggest/largest FILE" questions sometimes draw the
     subdirectory pattern (du -sh */) — files and directories are
     different questions with different tools. Canonicalize the
     wrong-class draw; correct answers pass through."""
@@ -1039,6 +1039,18 @@ def _size_query_repair(cmd, utterance):
         fixed = "ls -lSh | head -n 2"
         sys.stderr.write("size-query repair: %r -> %r\n" % (cmd, fixed))
         return fixed
+    # `ls -lh | sort -rh` sorts by the LINK COUNT (the first numeric
+    # field), not the size column — pub battery receipt 11-29: the
+    # 'biggest file' answer showed a 31-byte file first. -S is the
+    # native size sort; preserve any head/tail suffix.
+    if re.search(r"\b(biggest|largest|smallest|size)\b", utterance,
+                 re.I):
+        fixed = re.sub(r"ls\s+-l[a-zA-Z]*\s*\|\s*sort\s+-[a-zA-Z]*r[hk]*",
+                       "ls -lhS", cmd)
+        if fixed != cmd:
+            sys.stderr.write("size-query repair (native -S): %r -> %r\n"
+                             % (cmd, fixed))
+            return fixed
     return cmd
 
 

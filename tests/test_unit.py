@@ -856,6 +856,20 @@ class TestRound4Repairs:
             "we should check port 8383") \
             == "lsof -nP -iTCP:8383 -sTCP:LISTEN"
 
+    def test_size_query_native_S(self, smn):
+        # pub battery receipt: 'biggest file' answered with
+        # ls -lh | sort -rh, which sorts by LINK COUNT — a 31-byte
+        # file beat a 1MB one. The pipe canonicalizes to -S.
+        assert smn._size_query_repair(
+            "ls -lh | sort -rh | head -n 2",
+            "show the biggest file in this directory") \
+            == "ls -lhS | head -n 2"
+        # non-size questions keep the pipe
+        assert smn._size_query_repair(
+            "ls -lh | sort -rh | head -n 2",
+            "show the newest entries first") \
+            == "ls -lh | sort -rh | head -n 2"
+
     def test_pwd_which_directory_is_this(self, smn):
         assert smn._pwd_repair(
             "which ~/ ", "which directory is this") == "pwd"
