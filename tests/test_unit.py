@@ -1006,6 +1006,46 @@ class TestRound1130Battery:
         assert smn._version_snap_repair(
             "python3.11", "open the ruby terminal") == "python3.11"
 
+    # ---- history-prefix resolve: the box's own spelling ----
+    def test_history_prefix_resolve(self, smn, monkeypatch, tmp_path):
+        h = tmp_path / "hist"
+        h.write_text(": 1:0;brave-iceland\n: 2:0;ls -l\n"
+                     ": 3:0;cat ~/.secrets/x\n")
+        monkeypatch.setattr(smn, "HIST", str(h))
+        monkeypatch.setattr(
+            smn.shutil, "which",
+            lambda n: "/usr/local/bin/" + n if n == "brave-iceland" else None)
+        assert smn._history_prefix_resolve("brave") == "brave-iceland"
+        assert smn._history_prefix_resolve("ls") is None  # no extension
+        assert smn._history_prefix_resolve("xyz") is None
+
+    def test_launch_snap_history_lane(self, smn, monkeypatch, tmp_path, tools):
+        h = tmp_path / "hist"
+        h.write_text(": 1:0;brave-iceland\n")
+        monkeypatch.setattr(smn, "HIST", str(h))
+        monkeypatch.setattr(
+            smn.shutil, "which",
+            lambda n: "/usr/local/bin/" + n if n == "brave-iceland" else None)
+        # the model's generic spelling snaps to the box's spelling
+        assert smn._launch_snap_repair(
+            "start brave-browser", "Start Brave Browser.") == "brave-iceland"
+        # resolver evidence still wins over the history lane
+        assert smn._launch_snap_repair(
+            "canines", "Open canines.ccl") == "k9s"
+
+    # ---- clause retry: noise-prefixed imperatives ----
+    def test_clause_retry_extracts_imperative(self, smn):
+        assert smn._clause_retry(
+            "System Controls, Start Brave Browser.") \
+            == "Start Brave Browser"
+        assert smn._clause_retry(
+            "uh. open the notes thing, please.") == "open the notes thing"
+
+    def test_clause_retry_declines_single(self, smn):
+        assert smn._clause_retry("PQ Brave browser.") is None
+        assert smn._clause_retry("open the notes script") is None
+        assert smn._clause_retry("one, two, three") is None
+
     # ---- launch-snap: fan-noise receipts ----
     def test_launch_snap_canines(self, smn, tools):
         assert smn._launch_snap_repair(

@@ -954,6 +954,60 @@ def _cd_case_repair(cmd, cwd=None):
     return cmd
 
 
+def _history_prefix_resolve(word):
+    """The box's own spelling of a spoken name often lives in
+    shell history — 11-30: 'Start Brave Browser.' made the model
+    answer 'start brave-browser' (the vendor's generic spelling,
+    not installed here); this machine's binary is brave-iceland
+    and history carries it. A word that prefix-matches the first
+    token of a recent history command, where that token is a real
+    executable and strictly longer, resolves to it. History lines
+    carrying secrets are never consulted."""
+    if not word or len(word) < 4:
+        return None
+    if not os.path.exists(HIST):
+        return None
+    try:
+        with open(HIST, errors="replace") as f:
+            lines = f.read().splitlines()[-4000:]
+    except OSError:
+        return None
+    firsts = []   # recency order: newest history command first
+    for ln in reversed(lines):
+        m = re.match(r"^: \d+:\d+;(.*)", ln)
+        cmd = (m.group(1) if m else ln).strip()
+        if not cmd or SECRETISH.search(cmd):
+            continue
+        t = cmd.split()[0]
+        if t not in firsts:
+            firsts.append(t)
+    for t in firsts:
+        if t.startswith(word) and len(t) > len(word) and shutil.which(t):
+            return t
+    return None
+
+
+def _clause_retry(utterance):
+    """Whisper drift prepends garbage clauses — 11-30 receipts:
+    'PQ Brave browser.' parsed fine, but 'System Controls, Start
+    Brave Browser.' was refused whole. On refusal, retry the
+    imperative segment alone: split at sentence breaks, last
+    segment carrying a command verb wins (the trailing clause is
+    the request; the leading one is noise). Returns the retry
+    text or None."""
+    segs = re.split(r"[.!?]+\s*|\s*,\s*", utterance)
+    segs = [s.strip() for s in segs if s.strip()]
+    if len(segs) < 2:
+        return None
+    for seg in reversed(segs):
+        if re.search(r"\b(start|open|launch|run|show|list|kill|stop|"
+                     r"cd|go|pull|read|view|print|find|search|delete|"
+                     r"create|make|check|tail|grep|invoke|execute)\b",
+                     seg, re.I):
+            return seg
+    return None
+
+
 def _cd_recovery(utterance, cwd):
     """When the model REFUSES a clear movement ask, the repair chain
     never runs — every repair early-outs on UNKNOWN. Sweeps #8/#9:
@@ -1359,6 +1413,30 @@ def _launch_snap_repair(cmd, utterance, tools=None):
         return cmd
     tools = tools if tools is not None else _tool_names()
     tool = _resolve_tool_from_utterance(utterance, tools)
+    from_history = False
+    if not tool:
+        # history-prefix lane: the box's own spelling of the spoken
+        # name ('brave' -> history's brave-proxy) when the resolver
+        # has no card/PATH evidence. REVERSE word order — the head
+        # noun of the object wins (English is head-final), so noise
+        # prefixes ('System Controls, Start Brave Browser.') are
+        # never consulted before the real target; fillers and verbs
+        # are skipped. Recency breaks ties among extensions.
+        verbs = ("start", "open", "launch", "fire", "pull", "invoke",
+                 "execute", "run", "please", "up", "the", "process",
+                 "kill", "stop", "quit")
+        fillers = ("browser", "terminal", "app", "application",
+                   "program", "editor", "tool", "client", "dashboard",
+                   "manager", "window")
+        words = re.findall(r"[A-Za-z][A-Za-z0-9_-]{3,}", utterance)
+        for w in reversed(words):
+            wl = w.lower()
+            if wl in verbs or wl in fillers:
+                continue
+            tool = _history_prefix_resolve(wl)
+            if tool:
+                from_history = True
+                break
     if not tool:
         return cmd
     if cmd and not cmd.upper().startswith("UNKNOWN"):
@@ -1368,6 +1446,11 @@ def _launch_snap_repair(cmd, utterance, tools=None):
             bare = re.sub(r"\.(sh|py)$", "", bare)
             if _norm_name(bare) == _norm_name(tool):
                 return cmd  # already launching it
+            if from_history and shutil.which(bare):
+                # the model already named an installed tool — card
+                # or weights evidence; history recency does not
+                # outrank a valid answer, it only fills the gap
+                return cmd
     sys.stderr.write("launch-snap repair: %r -> %r\n" % (cmd, tool))
     return tool
 
@@ -1627,6 +1710,13 @@ def main():
             if repaired != utterance:
                 sys.stderr.write("homophone retry: %r\n" % repaired)
                 cmd, dt = call(repaired, card, temp)
+        if cmd.upper().startswith("UNKNOWN"):
+            # noise-prefixed imperative: 'System Controls, Start Brave
+            # Browser.' — retry the imperative clause alone
+            seg = _clause_retry(utterance)
+            if seg and seg != utterance:
+                sys.stderr.write("clause retry: %r\n" % seg)
+                cmd, dt = call(seg, card, temp)
         if cmd.upper().startswith("UNKNOWN"):
             # a refused movement ask still has a resolvable target —
             # sweeps #8/#9: 'enter the terminal command lane
