@@ -384,3 +384,13 @@ class TestDirectToolAndSnap:
             "ls -la", str(tmp_path)) == "ls -la"
         assert smn._cd_case_repair(
             "cd ..", str(tmp_path)) == "cd .."
+
+    def test_system_bins_platform_aware(self, smn):
+        """macOS: the Homebrew prefixes are the package-manager trees —
+        excluded from a $PATH card (brew is the mac's distro). Linux:
+        /usr/local/bin stays personal."""
+        mac = smn._system_bin_dirs("darwin")
+        assert "/opt/homebrew/bin" in mac and "/usr/local/bin" in mac
+        lin = smn._system_bin_dirs("linux")
+        assert "/opt/homebrew/bin" not in lin
+        assert "/usr/local/bin" not in lin

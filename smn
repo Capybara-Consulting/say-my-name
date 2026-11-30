@@ -78,7 +78,19 @@ def bin_dirs():
 # already knows from its weights, and a literal full-PATH index would
 # blow a small model's context budget. /usr/local/bin is NOT excluded —
 # that's where hand-installed tools live.
-SYSTEM_BIN_DIRS = {"/usr/bin", "/usr/sbin", "/bin", "/sbin"}
+def _system_bin_dirs(platform=sys.platform):
+    """Distro-bins to EXCLUDE from a $PATH card: the model knows these
+    from its weights. Platform-aware: on macOS the Homebrew prefixes
+    are the package-manager equivalent (brew IS the mac's distro);
+    on Linux /usr/local/bin stays personal (hand-installed tools land
+    there, not packages)."""
+    if platform == "darwin":
+        return {"/usr/bin", "/usr/sbin", "/bin", "/sbin",
+                "/usr/local/bin", "/opt/homebrew/bin", "/opt/homebrew/sbin"}
+    return {"/usr/bin", "/usr/sbin", "/bin", "/sbin"}
+
+
+SYSTEM_BIN_DIRS = _system_bin_dirs()
 
 
 def _path_dirs():
@@ -239,7 +251,8 @@ def build_card(cwd):
     """Compact live snapshot of the user's shell. Interactive callers
     (smn.zsh) export SMN_ALIASES with the real live aliases/functions;
     headless callers get file-based approximations."""
-    parts = [f"## Environment\nshell: zsh on Linux\ncwd: {cwd}"]
+    os_name = "macOS" if sys.platform == "darwin" else "Linux"
+    parts = [f"## Environment\nshell: zsh on {os_name}\ncwd: {cwd}"]
     st = sh("git status --short --branch 2>/dev/null", cwd=cwd)
     if st:
         parts.append("git: " + st.replace("\n", " | ")[:400])

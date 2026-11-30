@@ -118,6 +118,10 @@ tools the model already knows from its weights — it would drown a small
 model's context and slow every dictation. Your PATH's personal half
 (~100–300 tools on a typical box) is the part it cannot guess, and
 `/usr/local/bin` — where hand-installed tools live — is included.
+The exclusion list is platform-aware: on macOS, the Homebrew prefixes
+(`/opt/homebrew/bin`, and `/usr/local/bin` on Intel macs) are excluded
+too — brew is the mac's package manager, and its thousands of tools
+are as well known to the weights as any Linux distro's.
 
 **The debug toggle** — `mkdir -p ~/.config/say-my-name && touch
 ~/.config/say-my-name/debug` turns on the `# heard: <transcript>`
@@ -161,7 +165,8 @@ terminal layout, different history — different card, same engine.
 **The machine-specific part is the wiring, and it isn't shipped.**
 The receipts in this README were captured through X11 + i3 + zsh:
 whisper for STT, xdotool to type. On Wayland, swap the typing layer
-for `wtype` or `ydotool`; on another shell, skip `smn.zsh` and call
+for `wtype` or `ydotool`; on macOS, `cliclick` or osascript replace
+xdotool; on another shell, skip `smn.zsh` and call
 `smn` directly. The contract is one text string in, one command
 out — any STT front-end and any hotkey daemon can drive it.
 
@@ -176,12 +181,15 @@ typing layer are yours to wire. The loop a front-end runs:
 
 1. **A key** — bind one in your window manager; hold-to-talk or
    press-once/press-again both work.
-2. **Record** while it's active — `arecord -q -f cd /tmp/utt.wav`.
+2. **Record** while it's active — `arecord -q -f cd /tmp/utt.wav`
+   (Linux ALSA; macOS: `sox -d /tmp/utt.wav` or
+   `ffmpeg -f avfoundation -i :0 /tmp/utt.wav`).
 3. **Transcribe** — any STT. A local one keeps the whole pipeline on
    your machine: `whisper-cli -m <model> -f /tmp/utt.wav -nt`
    (whisper.cpp).
 4. **Call smn** — `cmd=$(smn "$text")` — and type the result at the
-   focused terminal: `xdotool type --delay 12 "$cmd"`.
+   focused terminal: `xdotool type --delay 12 "$cmd"` (X11; macOS:
+   `cliclick t:<cmd>` or an osascript keystroke).
 5. **Stop there.** Never send Return — the human reviews the command
    and presses Enter themselves. That is the product.
 
@@ -259,7 +267,7 @@ for `bin_dirs = $PATH` in one experiment.
 
 ## Status (2026-11-28)
 
-**Tested live: pytest suite 98/98 (unit + live battery), runtime-verified** (safe
+**Tested live: pytest suite 99/99 (unit + live battery), runtime-verified** (safe
 answers executed for real; destructive flagged rc=3; out-of-scope
 UNKNOWN rc=2). Warm latency ~0.1–0.6s per request via the gate; cold
 load ~3s. Getting there took prompt iterations that are themselves the
