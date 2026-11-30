@@ -7,10 +7,10 @@ this narrow domain it doesn't have to — it gets the user's **actual shell
 context injected** (aliases, functions, ~400 personal scripts, real
 command history, cwd contents, git state) plus a hard output contract.
 
-Designed to match the push-to-talk discipline (gate stack lives
-in a separate ops repo): zero network, nothing resident — the
-model loads on first request and idle-unloads after 15 min (pre-warmed
-while a terminal holds focus via a focus-watcher helper).
+Designed to match the push-to-talk discipline of a separate ops repo:
+zero network, nothing resident — the model loads on first request and
+idle-unloads after 15 min (pre-warmed while a terminal holds focus via
+a focus-watcher helper).
 
 ## The moment
 
@@ -25,8 +25,11 @@ prompt. From a live run:
 Nothing in the stack maps "kay nines" to a command. Two hops do it: the
 acoustic model turns the *sounds* "kay" + "nines" into the token `K9s`
 — spoken word to letter and digit, no hyphen ever entering the
-pipeline; the tool card — built from your actual `PATH` — carries the
-real spelling `k9s` because that tool is really installed; the 3B
+pipeline; the **tool card** — the compact snapshot of your shell the
+model sees on every call (the personal tools found in your `PATH`, a
+history tail, your aliases, the current directory, git state; built
+fresh per utterance, nothing stored, nothing leaves the machine) —
+carries the real spelling `k9s` because that tool is really installed; the 3B
 reconciles the two and emits the tool exactly as it exists on your
 machine. **Your PATH is the dictionary** — you never spell anything,
 and the system never guesses a spelling you don't have. When the
@@ -39,10 +42,10 @@ Python you can read.
 
 | File | Purpose |
 |---|---|
-| `termcmd` | CLI: `termcmd "list files here sorted by size"` → command on stdout. `--card` dumps the context card. Exit codes: 0 ok · 2 UNKNOWN · 3 DANGEROUS · 4 gate error. |
+| `smn` | CLI: `smn "list files here sorted by size"` → command on stdout. `--card` dumps the context card. Exit codes: 0 ok · 2 UNKNOWN · 3 DANGEROUS · 4 gate error. |
 | `smn.zsh` | Interactive wrapper ("say my name"): `smn <utterance>` types the command at your prompt via `print -z` (you press Enter — nothing auto-runs); zle widget on `^X^C` transforms the typed request in-place. |
 | `tests/` | pytest suite. `test_unit.py`: deterministic machinery — repair branches, normalization, arg parser, safety regexes. `test_battery.py`: live battery, safe outputs really executed in a fixture dir, auto-skips without a local endpoint (marker `live`). `run_battery.py` is a pytest alias. |
-| `demo/bin/` | generic demo tools (backup, notes). The battery scopes its tool index to these via `TERMCMD_BIN_DIRS` — it never reads your real ~/.local/bin. |
+| `demo/bin/` | generic demo tools (backup, notes). The battery scopes its tool index to these via `SMN_BIN_DIRS` — it never reads your real ~/.local/bin. |
 
 ## Try it
 
@@ -57,7 +60,7 @@ pytest tests/                  # unit + live battery (live skips if no endpoint)
 pytest -m "not live" tests/    # unit only
 
 # debug: what was heard, as a shell comment before the command
-./smn --debug "which kasm"     # or: TERMCMD_DEBUG=1 ./smn "which kasm"
+./smn --debug "which kasm"     # or: SMN_DEBUG=1 ./smn "which kasm"
 ```
 
 ## Examples — live receipts
@@ -122,10 +125,13 @@ comment for every dictated command; `rm` the file turns it off. No
 restart, no keybind edit. The legacy path `~/.config/vibe-term/debug`
 still works; the new one wins.
 
-**Environment variables** (same tier, per-invocation): `TERMCMD_GATE`,
-`TERMCMD_MODEL`, `TERMCMD_BIN_DIRS` (colon-separated), `TERMCMD_TEMP`,
-`TERMCMD_DEBUG`, and `TERMCMD_CONFIG` — an alternate config file, which
-is what the test suite uses for hermetic runs.
+**Environment variables** (same tier, per-invocation): `SMN_GATE`,
+`SMN_MODEL`, `SMN_BIN_DIRS` (colon-separated; the special value
+`$PATH` loads every PATH dir except system bins), `SMN_TEMP`,
+`SMN_DEBUG`, `SMN_ALIASES` (live alias dump from your shell),
+`SMN_CONFIG` (alternate config file — what the test suite uses
+for hermetic runs), and `HISTFILE` / `SMN_ZSHRC` to point the
+history and alias sources at bash or another shell.
 
 **Where the push-to-talk keys are wired** (the vibe-* layer, house ops
 side, never published): i3 binds in `~/.config/i3/config`
@@ -133,14 +139,13 @@ side, never published): i3 binds in `~/.config/i3/config`
 watcher unit `~/.config/systemd/user/vibe-super-ptt.service`.
 
 **Names, one paragraph.** *say-my-name* is the package: repo name and
-config directory. *smn* is the command — the executable in the repo
-root (one-shot: prints the command; scripts and any shell can call
-it), and, once you source `smn.zsh`, the interactive zsh function
-that types the command at your prompt and binds ^X^C. *termcmd* is
-the engine file those invoke — an implementation detail you never
-type; its knobs are the `TERMCMD_*` env vars. *vibe-\*-ptt* is the
-house push-to-talk wiring (key capture, recording, typing) from the
-vibe dictation lineage — ops-side only. Three layers, one lane.
+config directory. *smn* is the command and the engine — one
+stdlib-only Python file in the repo root, callable as
+`smn "..."` from any shell or script; once you source `smn.zsh`,
+`smn` becomes the interactive zsh function that types the command
+at your prompt and binds ^X^C. *vibe-\*-ptt* is the house
+push-to-talk wiring (key capture, recording, typing) — ops-side
+only, never published. One name for everything you type.
 
 ## Portability
 
@@ -148,16 +153,16 @@ vibe dictation lineage — ops-side only. Three layers, one lane.
 `smn` is a one-line launcher over a single stdlib-only engine: no pip,
 no venv, no dependency resolution. The Python installation pain people
 remember is packaging pain, and none of it applies — `smn "..."` just
-works on any mainstream distro. The context card is built at call time from
-YOUR machine (PATH tools, shell history, aliases, cwd, git state), so
-nothing about the author's setup is baked in: different terminal
-layout, different history — different card, same engine.
+works on any mainstream distro. The context card is built at call time
+from YOUR machine (PATH tools, shell history, aliases, cwd, git
+state), so nothing about the author's setup is baked in: different
+terminal layout, different history — different card, same engine.
 
 **The machine-specific part is the wiring, and it isn't shipped.**
 The receipts in this README were captured through X11 + i3 + zsh:
 whisper for STT, xdotool to type. On Wayland, swap the typing layer
 for `wtype` or `ydotool`; on another shell, skip `smn.zsh` and call
-`termcmd` directly. The contract is one text string in, one command
+`smn` directly. The contract is one text string in, one command
 out — any STT front-end and any hotkey daemon can drive it.
 
 **Out of the box you get** the engine, the zsh wrapper, and about a
@@ -194,7 +199,7 @@ keep step 4's contract and step 5's rule.
 The claim that the model "knows `/usr/bin` from its weights" is
 measurable, so we measured it. Same utterances, two runs: once with the
 real card (a 398-tool `$PATH` index), once with the tool index
-**emptied** — `TERMCMD_BIN_DIRS` pointed at an empty directory. The card
+**emptied** — `SMN_BIN_DIRS` pointed at an empty directory. The card
 still carried environment, aliases, and history; only the tool index
 was deleted.
 
@@ -270,8 +275,8 @@ key research findings:
 3. It loopholes: asked for a poem, it emitted `echo "Capybaras are…"`.
    Fix: rule against echo/printf prose → correct UNKNOWN.
 4. Host facts matter: `lsof` without `-nP` prints the port as its
-   /etc/services name for 8383 — the taught pattern
-   itself was subtly wrong until `-nP`.
+   /etc/services name — the taught pattern itself was subtly wrong
+   until `-nP`.
 5. History is context, and it drifts: after a session of hand-running
    `kasm version`, the card's history section biased the model to
    answer "which kasm" with bare `kasm`. Fix: a contrast rule
@@ -301,7 +306,7 @@ specifics live in the ops repo's dictation README):
 2. **Homophone repair belongs in the harness, not the prompt**: a
    prompt rule ("resolve near-homophones against the context")
    measurably did NOT fix the mishear — the model still refused.
-   Working fix in termcmd: when the first pass returns UNKNOWN, ONE
+   Working fix in smn: when the first pass returns UNKNOWN, ONE
    deterministic retry — per-word difflib ≥ 0.8 against the card's
    tool names, OR consonant-skeleton equality (drop vowels, fold
    ch/k/q/x→k: "beacon" and a tool named `bcn` both reduce to `bcn`),

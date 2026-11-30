@@ -3,7 +3,7 @@
 pytest is the test runner (the old hand-rolled battery survives only as a
 compatibility alias). Live tests talk to a real OpenAI-compatible endpoint
 and carry the `live` marker; they skip automatically when nothing answers
-at TERMCMD_GATE.
+at SMN_GATE.
 """
 import importlib.util
 import os
@@ -18,8 +18,8 @@ ROOT = os.path.dirname(HERE)
 DEMO_BIN = os.path.join(ROOT, "demo", "bin")
 
 # hermetic: never read the developer's real ~/.config/say-my-name/config
-# during tests (individual tests override TERMCMD_CONFIG explicitly)
-os.environ.setdefault("TERMCMD_CONFIG", os.devnull)
+# during tests (individual tests override SMN_CONFIG explicitly)
+os.environ.setdefault("SMN_CONFIG", os.devnull)
 
 
 def pytest_configure(config):
@@ -29,10 +29,10 @@ def pytest_configure(config):
 
 
 @pytest.fixture(scope="session")
-def termcmd():
-    """termcmd as an importable module (it has no .py extension)."""
-    loader = SourceFileLoader("termcmd", os.path.join(ROOT, "termcmd"))
-    spec = importlib.util.spec_from_loader("termcmd", loader)
+def smn():
+    """smn as an importable module (it has no .py extension)."""
+    loader = SourceFileLoader("smn", os.path.join(ROOT, "smn"))
+    spec = importlib.util.spec_from_loader("smn", loader)
     mod = importlib.util.module_from_spec(spec)
     loader.exec_module(mod)
     return mod
@@ -50,7 +50,7 @@ class Fixture:
 
 
 @pytest.fixture(scope="session")
-def fixture_dir(termcmd, tmp_path_factory):
+def fixture_dir(smn, tmp_path_factory):
     d = tmp_path_factory.mktemp("battery")
     for f in ("a.txt", "b.txt", "c.log", ".hidden"):
         (d / f).write_text("x\n")
@@ -66,18 +66,18 @@ def fixture_dir(termcmd, tmp_path_factory):
     # port answer away from the pattern line). Pin both to fixture files.
     (d / "history").write_text("ls -l\ncat README.md\ngit status\n")
     os.environ["HISTFILE"] = str(d / "history")
-    os.environ["TERMCMD_ZSHRC"] = "/dev/null"
+    os.environ["SMN_ZSHRC"] = "/dev/null"
     # scope the tool index to the demo tools; never read the real ~/.local/bin
-    os.environ["TERMCMD_BIN_DIRS"] = DEMO_BIN
+    os.environ["SMN_BIN_DIRS"] = DEMO_BIN
     os.environ["PATH"] = DEMO_BIN + os.pathsep + os.environ.get("PATH", "")
-    card = termcmd.build_card(str(d))
+    card = smn.build_card(str(d))
     return Fixture(str(d), port, sock, card)
 
 
 @pytest.fixture(scope="session")
-def gate(termcmd):
-    """Skip live tests unless a local endpoint answers at TERMCMD_GATE."""
-    url = os.environ.get("TERMCMD_GATE", termcmd.DEFAULT_GATE)
+def gate(smn):
+    """Skip live tests unless a local endpoint answers at SMN_GATE."""
+    url = os.environ.get("SMN_GATE", smn.DEFAULT_GATE)
     u = urlparse(url)
     host = u.hostname or "127.0.0.1"
     port = u.port or (443 if u.scheme == "https" else 80)

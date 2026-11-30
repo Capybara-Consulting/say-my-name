@@ -1,4 +1,4 @@
-# smn — interactive zsh wrapper for termcmd ("say my name").
+# smn — interactive zsh wrapper for smn ("say my name").
 # Source this from ~/.zshrc:  source ~/say-my-name/smn.zsh
 #
 # Usage:
@@ -13,7 +13,7 @@ smn() {
   local out rc card
   # live shell state exported for the context card
   card="$(alias 2>/dev/null; whence -w 2>/dev/null | awk '$2=="function"{print $1" ()"}' | head -50)"
-  out="$(TERMCMD_ALIASES="$card" termcmd "$*")"
+  out="$(SMN_ALIASES="$card" command smn "$*")"
   rc=$?
   case $rc in
     0) print -z -- "$out" ;;
@@ -30,7 +30,7 @@ smn() {
 smn-widget() {
   local out rc card
   card="$(alias 2>/dev/null)"
-  out="$(TERMCMD_ALIASES="$card" termcmd "$BUFFER")"
+  out="$(SMN_ALIASES="$card" smn "$BUFFER")"
   rc=$?
   if [[ $rc -eq 0 ]]; then
     BUFFER="$out"
