@@ -14,6 +14,8 @@ a focus-watcher helper).
 
 ## The moment
 
+![say my name — one sentence in, one command typed, Enter is yours](assets/demo.gif)
+
 Say **"pull up kay nines"** — two spoken words. The digit never exists
 in speech, and neither does a dash: "K-NINES" is only how this page
 writes the pronunciation. 0.57 s later, `k9s` is sitting at your
