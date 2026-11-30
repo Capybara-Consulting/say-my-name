@@ -739,6 +739,30 @@ class TestRound4Repairs:
         assert smn._mem_repair(
             "df -h", "how much disk space is free") == "df -h"
 
+    def test_cd_target_sibling_bleed_no_fake_tie(self, smn, tmp_path):
+        """11-29 late live receipt: 'change into the code directory'
+        from ~ emitted the history-hot deep path because Code/yay and
+        Code/vllm scored like Code (parent-name bleed) and the
+        tie-guard called it ambiguous. Leaf coverage kills the tie."""
+        (tmp_path / "Code").mkdir()
+        (tmp_path / "Code" / "yay").mkdir()
+        (tmp_path / "Code" / "vllm").mkdir()
+        (tmp_path / "Code" / "terminal-command-lane").mkdir()
+        deep = "Code/terminal-command-lane"
+        assert smn._cd_target_repair(
+            "cd " + deep,
+            "Change into the code directory.", str(tmp_path)) == "cd Code"
+
+    def test_cd_target_explicit_deep_passes(self, smn, tmp_path):
+        """Deep targeting still wins when the words name the leaf."""
+        (tmp_path / "Code").mkdir()
+        (tmp_path / "Code" / "terminal-command-lane").mkdir()
+        deep = "Code/terminal-command-lane"
+        assert smn._cd_target_repair(
+            "cd Code",
+            "Enter the terminal command lane repo.", str(tmp_path)) \
+            == "cd " + deep
+
     def test_pwd_which_directory_is_this(self, smn):
         assert smn._pwd_repair(
             "which ~/ ", "which directory is this") == "pwd"

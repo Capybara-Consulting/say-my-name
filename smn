@@ -618,6 +618,17 @@ def _cov_hit(cand):
     return bool(name) and cand[0] >= len(name)
 
 
+def _leaf_cov(cand, desc):
+    """True leaf coverage: the candidate's OWN leaf name — not its
+    parent's, which _desc_score's path-string scoring bleeds into
+    every child — sits inside the description. 'Code/yay' scores
+    exactly like 'Code' for 'code directory' (both path strings
+    contain 'code'), but 'yay' has nothing to do with the words, and
+    sibling bleed must not masquerade as a tie."""
+    leaf = _norm_name(cand[1].split("/")[-1])
+    return bool(leaf) and leaf in _norm_name(desc)
+
+
 def _pwd_repair(cmd, utterance):
     """'which directory is this' is WHERE-am-I; the model answered
     `which ~/` (the locate form). WHERE-am-I phrasings canonicalize
@@ -887,14 +898,19 @@ def _cd_target_repair(cmd, utterance, cwd=None):
             desc = base.group(1)
             cands = [(_desc_score(d, desc), d)
                      for d in _desc_candidates(cwd)]
-            cands = [c for c in cands if c[0] >= 8 or _cov_hit(c)]
+            # leaf coverage gates the short-score lane: parent-name
+            # bleed gave every child of Code the same score as Code,
+            # and the resulting fake tie let history-steered answers
+            # through as "ambiguous"
+            cands = [c for c in cands
+                     if c[0] >= 8 or _leaf_cov(c, desc)]
             cands.sort(key=lambda c: (-c[0], len(c[1])))
             exists = os.path.isdir(tp)
             if cands:
                 cov0 = _cov_hit(cands[0])
                 tie_bad = (len(cands) > 1
                            and cands[1][0] >= cands[0][0] - 2
-                           and not (cov0 and not _cov_hit(cands[1]))
+                           and not (cov0 and not _leaf_cov(cands[1], desc))
                            and cands[1][1].split("/")[-1]
                            != cands[0][1].split("/")[-1])
                 own = (_desc_score(os.path.basename(tp.rstrip("/")),
