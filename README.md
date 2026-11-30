@@ -283,8 +283,8 @@ key research findings:
 3. It loopholes: asked for a poem, it emitted `echo "Capybaras are…"`.
    Fix: rule against echo/printf prose → correct UNKNOWN.
 4. Host facts matter: `lsof` without `-nP` prints the port as its
-   /etc/services name — the taught pattern itself was subtly wrong
-   until `-nP`.
+   /etc/services name — the taught pattern itself was subtly
+   wrong until `-nP`.
 5. History is context, and it drifts: after a session of hand-running
    `kasm version`, the card's history section biased the model to
    answer "which kasm" with bare `kasm`. Fix: a contrast rule
