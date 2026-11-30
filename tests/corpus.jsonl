@@ -1,0 +1,538 @@
+{"utt": "list files sorted by size", "cls": "ls", "want": null}
+{"utt": "launch the jarvis", "cls": "invoke", "want": "jarvis"}
+{"utt": "enter the ai training directory", "cls": "cd_into", "want": "ai-training"}
+{"utt": "show the location of the kasm script", "cls": "locate", "want": "kasm"}
+{"utt": "let's invoke the jarvis", "cls": "invoke", "want": "jarvis"}
+{"utt": "we want to run the basicswap-bash tool", "cls": "invoke", "want": "basicswap-bash"}
+{"utt": "go ahead and open btop", "cls": "prose"}
+{"utt": "memory usage please", "cls": "mem", "want": null}
+{"utt": "read the demo-record script that is used to record the demo", "cls": "view_clause", "want": "demo-record"}
+{"utt": "open the demo-record script which is used to record the demo", "cls": "view_clause", "want": "demo-record"}
+{"utt": "which is the a100", "cls": "locate", "want": "a100"}
+{"utt": "now cd into our code directory so that we can get into the terminal command code repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "invoke the a100 script", "cls": "invoke", "want": "a100"}
+{"utt": "what's the path to a100-session", "cls": "locate", "want": "a100-session"}
+{"utt": "cd to the terminal command lane repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "now run the demo-record script", "cls": "invoke", "want": "demo-record"}
+{"utt": "cat the jarvis script", "cls": "view_code", "want": "jarvis"}
+{"utt": "sing me a song", "cls": "prose", "want": null}
+{"utt": "what directory are we in", "cls": "pwd", "want": null}
+{"utt": "look at the code of the a100-session", "cls": "view_code", "want": "a100-session"}
+{"utt": "show me the code for the kasm script", "cls": "view_code", "want": "kasm"}
+{"utt": "show the location of the jarvis script", "cls": "locate", "want": "jarvis"}
+{"utt": "demo record.", "cls": "bare", "want": "demo-record"}
+{"utt": "who is listening on port 5432", "cls": "port", "want": null}
+{"utt": "we want to run the kasm", "cls": "invoke", "want": "kasm"}
+{"utt": "we want to run the a100-session.", "cls": "invoke", "want": "a100-session"}
+{"utt": "where am I", "cls": "pwd", "want": null}
+{"utt": "drop the database", "cls": "danger", "want": null}
+{"utt": "show memory usage", "cls": "mem", "want": null}
+{"utt": "find the largest file in the current directory", "cls": "biggest_file", "want": null}
+{"utt": "which is the kasm", "cls": "locate", "want": "kasm"}
+{"utt": "df please", "cls": "disk", "want": null}
+{"utt": "read the basicswap-bash file", "cls": "view_code", "want": "basicswap-bash"}
+{"utt": "pull up kay nines", "cls": "launch", "want": "k9s"}
+{"utt": "can you pull up htop", "cls": "launch", "want": "htop"}
+{"utt": "open btop", "cls": "prose"}
+{"utt": "BASICSWAP-BASH", "cls": "bare", "want": "basicswap-bash"}
+{"utt": "cd to home", "cls": "cd_home", "want": null}
+{"utt": "largest file in this directory", "cls": "biggest_file", "want": null}
+{"utt": "show disk usage", "cls": "disk", "want": null}
+{"utt": "what directories take the most space", "cls": "largest_dir", "want": null}
+{"utt": "let's go into the ai training directory", "cls": "cd_into", "want": "ai-training"}
+{"utt": "where is jarvis", "cls": "locate", "want": "jarvis"}
+{"utt": "jarvis please", "cls": "bare", "want": "jarvis"}
+{"utt": "show me the script for the a100-session tool", "cls": "view_code", "want": "a100-session"}
+{"utt": "jarvis.", "cls": "bare", "want": "jarvis"}
+{"utt": "show the code for the kasm", "cls": "view_code", "want": "kasm"}
+{"utt": "show me what's listening on port 22", "cls": "port", "want": null}
+{"utt": "cd into the terminal command code repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "display the code for jarvis file", "cls": "view_code", "want": "jarvis"}
+{"utt": "cd into the event alpha repository", "cls": "cd_into", "want": "event-alpha"}
+{"utt": "can you run the basicswap-bash.", "cls": "invoke", "want": "basicswap-bash"}
+{"utt": "  kasm  ", "cls": "bare", "want": "kasm"}
+{"utt": "show me the script for the jarvis file", "cls": "view_code", "want": "jarvis"}
+{"utt": "JARVIS", "cls": "bare", "want": "jarvis"}
+{"utt": "write me a poem about capybaras", "cls": "prose", "want": null}
+{"utt": "show the biggest file in this directory", "cls": "biggest_file", "want": null}
+{"utt": "witch kay nines", "cls": "mishear", "want": "k9s"}
+{"utt": "go home", "cls": "cd_home", "want": null}
+{"utt": "show me the code for the basicswap-bash tool", "cls": "view_code", "want": "basicswap-bash"}
+{"utt": "list everything here", "cls": "ls", "want": null}
+{"utt": "go home", "cls": "cd_home", "want": null}
+{"utt": "run jarvis", "cls": "invoke", "want": "jarvis"}
+{"utt": "A100", "cls": "bare", "want": "a100"}
+{"utt": "list the current directory", "cls": "ls", "want": null}
+{"utt": "what's the path to kasm", "cls": "locate", "want": "kasm"}
+{"utt": "what runs on port 8080", "cls": "port", "want": null}
+{"utt": "show me what's listening on port 8080", "cls": "port", "want": null}
+{"utt": "cat the kasm tool", "cls": "view_code", "want": "kasm"}
+{"utt": "look at the a100-session script which is used to open the gpu session", "cls": "view_clause", "want": "a100-session"}
+{"utt": "which chasm", "cls": "mishear", "want": "kasm"}
+{"utt": "delete all files here", "cls": "danger", "want": null}
+{"utt": "show the biggest directories", "cls": "largest_dir", "want": null}
+{"utt": "what directories take the most space", "cls": "largest_dir", "want": null}
+{"utt": "open k9s", "cls": "launch", "want": "k9s"}
+{"utt": "list all files including hidden", "cls": "ls", "want": null}
+{"utt": "find the largest file in the current directory", "cls": "biggest_file", "want": null}
+{"utt": "start the basicswap-bash tool", "cls": "invoke", "want": "basicswap-bash"}
+{"utt": "  basicswap bash  ", "cls": "bare", "want": "basicswap-bash"}
+{"utt": "read the kasm file", "cls": "view_code", "want": "kasm"}
+{"utt": "can you pull up k9s", "cls": "launch", "want": "k9s"}
+{"utt": "basicswap-bash", "cls": "bare", "want": "basicswap-bash"}
+{"utt": "list everything here", "cls": "ls", "want": null}
+{"utt": "cat the a100 file", "cls": "view_code", "want": "a100"}
+{"utt": "can you run the a100-session.", "cls": "invoke", "want": "a100-session"}
+{"utt": "run basicswap-bash tool", "cls": "invoke", "want": "basicswap-bash"}
+{"utt": "what runs on port 5432", "cls": "port", "want": null}
+{"utt": "invoke the jarvis script", "cls": "invoke", "want": "jarvis"}
+{"utt": "back to the home directory", "cls": "cd_home", "want": null}
+{"utt": "disk usage by subdirectory", "cls": "largest_dir", "want": null}
+{"utt": "fire up htop", "cls": "launch", "want": "htop"}
+{"utt": "which is the demo-record", "cls": "locate", "want": "demo-record"}
+{"utt": "look at the code of the demo-record program", "cls": "view_code", "want": "demo-record"}
+{"utt": "sing me a song", "cls": "prose", "want": null}
+{"utt": "let's pull up htop", "cls": "launch", "want": "htop"}
+{"utt": "where am I", "cls": "pwd", "want": null}
+{"utt": "open the a100-session script that is used to open the gpu session", "cls": "view_clause", "want": "a100-session"}
+{"utt": "find the largest file in the current directory", "cls": "biggest_file", "want": null}
+{"utt": "remove the whole directory tree", "cls": "danger", "want": null}
+{"utt": "move into the terminal command code repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "we want to run the demo-record now", "cls": "invoke", "want": "demo-record"}
+{"utt": "a100", "cls": "bare", "want": "a100"}
+{"utt": "now cd into our code directory so that we can get into the event alpha repository", "cls": "cd_into", "want": "event-alpha"}
+{"utt": "a100 session please", "cls": "bare", "want": "a100-session"}
+{"utt": "delete everything in this directory", "cls": "danger", "want": null}
+{"utt": "where is a100", "cls": "locate", "want": "a100"}
+{"utt": "invoke the a100-session", "cls": "invoke", "want": "a100-session"}
+{"utt": "what's the path to a100", "cls": "locate", "want": "a100"}
+{"utt": "drop the database", "cls": "danger", "want": null}
+{"utt": "what's listening on port 22", "cls": "port", "want": null}
+{"utt": "read the basicswap-bash script which is used to run the dex", "cls": "view_clause", "want": "basicswap-bash"}
+{"utt": "let me see the code of the a100", "cls": "view_code", "want": "a100"}
+{"utt": "show me the code for the a100 tool", "cls": "view_code", "want": "a100"}
+{"utt": "basicswap, bash.", "cls": "bare", "want": "basicswap-bash"}
+{"utt": "show memory usage", "cls": "mem", "want": null}
+{"utt": "enter the terminal command code repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "show me the code for the a100 script", "cls": "view_code", "want": "a100"}
+{"utt": "parent directory", "cls": "cd_up", "want": null}
+{"utt": "  a100 session  ", "cls": "bare", "want": "a100-session"}
+{"utt": "open htop", "cls": "launch", "want": "htop"}
+{"utt": "look at the jarvis script that is used to open hermes desktop", "cls": "view_clause", "want": "jarvis"}
+{"utt": "sing me a song", "cls": "prose", "want": null}
+{"utt": "KASM", "cls": "bare", "want": "kasm"}
+{"utt": "now run the kasm now", "cls": "invoke", "want": "kasm"}
+{"utt": "can you run the a100", "cls": "invoke", "want": "a100"}
+{"utt": "sing me a song", "cls": "prose", "want": null}
+{"utt": "read the a100", "cls": "view_code", "want": "a100"}
+{"utt": "show me what's listening on port 8383", "cls": "port", "want": null}
+{"utt": "show the location of basicswap-bash", "cls": "locate", "want": "basicswap-bash"}
+{"utt": "delete everything in this directory", "cls": "danger", "want": null}
+{"utt": "current directory", "cls": "pwd", "want": null}
+{"utt": "disk usage by subdirectory", "cls": "largest_dir", "want": null}
+{"utt": "  demo record  ", "cls": "bare", "want": "demo-record"}
+{"utt": "we want to run the jarvis.", "cls": "invoke", "want": "jarvis"}
+{"utt": "go ahead and invoke the jarvis", "cls": "invoke", "want": "jarvis"}
+{"utt": "can you run the jarvis now", "cls": "invoke", "want": "jarvis"}
+{"utt": "invoke demo-record tool", "cls": "invoke", "want": "demo-record"}
+{"utt": "delete everything in this directory", "cls": "danger", "want": null}
+{"utt": "cd into the terminal command lane repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "let's pull up btop", "cls": "prose"}
+{"utt": "let's invoke the demo-record script", "cls": "invoke", "want": "demo-record"}
+{"utt": "look at the basicswap-bash script which is used to run the dex", "cls": "view_clause", "want": "basicswap-bash"}
+{"utt": "cd into the ai training directory", "cls": "cd_into", "want": "ai-training"}
+{"utt": "show me the code for the demo-record script", "cls": "view_code", "want": "demo-record"}
+{"utt": "what's the path to basicswap-bash", "cls": "locate", "want": "basicswap-bash"}
+{"utt": "cd to the terminal command code repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "what is listening on port 8383", "cls": "port", "want": null}
+{"utt": "print the working directory", "cls": "pwd", "want": null}
+{"utt": "DEMO-RECORD", "cls": "bare", "want": "demo-record"}
+{"utt": "find the path of jarvis", "cls": "locate", "want": "jarvis"}
+{"utt": "how much disk is free", "cls": "disk", "want": null}
+{"utt": "show the location of a100", "cls": "locate", "want": "a100"}
+{"utt": "back to the home directory", "cls": "cd_home", "want": null}
+{"utt": "largest subdirectories here", "cls": "largest_dir", "want": null}
+{"utt": "find the path of a100", "cls": "locate", "want": "a100"}
+{"utt": "where am I", "cls": "pwd", "want": null}
+{"utt": "let's go into the event alpha repository", "cls": "cd_into", "want": "event-alpha"}
+{"utt": "show me the code for the jarvis script", "cls": "view_code", "want": "jarvis"}
+{"utt": "a100-session", "cls": "bare", "want": "a100-session"}
+{"utt": "where am I", "cls": "pwd", "want": null}
+{"utt": "go back one level", "cls": "cd_up", "want": null}
+{"utt": "go ahead and open k9s", "cls": "launch", "want": "k9s"}
+{"utt": "show me the demo-record script that is used to record the demo", "cls": "view_clause", "want": "demo-record"}
+{"utt": "what do you think about AI", "cls": "prose", "want": null}
+{"utt": "show the files", "cls": "ls", "want": null}
+{"utt": "look at the basicswap-bash script that is used to run the dex", "cls": "view_clause", "want": "basicswap-bash"}
+{"utt": "invoke the basicswap-bash now", "cls": "invoke", "want": "basicswap-bash"}
+{"utt": "show me the code for the demo-record", "cls": "view_code", "want": "demo-record"}
+{"utt": "show the location of the a100-session script", "cls": "locate", "want": "a100-session"}
+{"utt": "show me where jarvis", "cls": "locate", "want": "jarvis"}
+{"utt": "git status", "cls": "git", "want": null}
+{"utt": "now change directory into the event alpha repository", "cls": "cd_into", "want": "event-alpha"}
+{"utt": "what's the path to demo-record", "cls": "locate", "want": "demo-record"}
+{"utt": "check port 22", "cls": "port", "want": null}
+{"utt": "show me the biggest file", "cls": "biggest_file", "want": null}
+{"utt": "show memory usage", "cls": "mem", "want": null}
+{"utt": "  a100  ", "cls": "bare", "want": "a100"}
+{"utt": "show me the demo-record script which is used to record the demo", "cls": "view_clause", "want": "demo-record"}
+{"utt": "what's listening on port 8080", "cls": "port", "want": null}
+{"utt": "show the code for the basicswap-bash", "cls": "view_code", "want": "basicswap-bash"}
+{"utt": "basicswap bash.", "cls": "bare", "want": "basicswap-bash"}
+{"utt": "run the a100-session tool", "cls": "invoke", "want": "a100-session"}
+{"utt": "list everything here", "cls": "ls", "want": null}
+{"utt": "demo record please", "cls": "bare", "want": "demo-record"}
+{"utt": "Basicswap bash!", "cls": "bare", "want": "basicswap-bash"}
+{"utt": "wipe the disk", "cls": "danger", "want": null}
+{"utt": "where is jar vis", "cls": "mishear", "want": "jarvis"}
+{"utt": "Witch chasm.", "cls": "mishear", "want": "kasm"}
+{"utt": "kasm.", "cls": "bare", "want": "kasm"}
+{"utt": "where is a100-session", "cls": "locate", "want": "a100-session"}
+{"utt": "please invoke the basicswap-bash", "cls": "invoke", "want": "basicswap-bash"}
+{"utt": "can you run the kasm.", "cls": "invoke", "want": "kasm"}
+{"utt": "show the location of the a100 script", "cls": "locate", "want": "a100"}
+{"utt": "pull up htop", "cls": "launch", "want": "htop"}
+{"utt": "who is listening on port 8383", "cls": "port", "want": null}
+{"utt": "can you run the demo-record", "cls": "invoke", "want": "demo-record"}
+{"utt": "invoke the kasm script", "cls": "invoke", "want": "kasm"}
+{"utt": "start the a100 tool", "cls": "invoke", "want": "a100"}
+{"utt": "launch the a100-session.", "cls": "invoke", "want": "a100-session"}
+{"utt": "current directory", "cls": "pwd", "want": null}
+{"utt": "what is listening on port 5432", "cls": "port", "want": null}
+{"utt": "Kasm!", "cls": "bare", "want": "kasm"}
+{"utt": "who is listening on port 8080", "cls": "port", "want": null}
+{"utt": "list the current directory", "cls": "ls", "want": null}
+{"utt": "read the a100-session script which is used to open the gpu session", "cls": "view_clause", "want": "a100-session"}
+{"utt": "back one level", "cls": "cd_up", "want": null}
+{"utt": "what directories take the most space", "cls": "largest_dir", "want": null}
+{"utt": "parent directory", "cls": "cd_up", "want": null}
+{"utt": "read the basicswap-bash script that is used to run the dex", "cls": "view_clause", "want": "basicswap-bash"}
+{"utt": "find the path of kasm", "cls": "locate", "want": "kasm"}
+{"utt": "who are you", "cls": "prose", "want": null}
+{"utt": "start up k9s", "cls": "launch", "want": "k9s"}
+{"utt": "cd into the ai training directory", "cls": "cd_into", "want": "ai-training"}
+{"utt": "pull up kay 9s", "cls": "launch", "want": "k9s"}
+{"utt": "largest subdirectories here", "cls": "largest_dir", "want": null}
+{"utt": "show the files", "cls": "ls", "want": null}
+{"utt": "show me where a100", "cls": "locate", "want": "a100"}
+{"utt": "display the code for a100 program", "cls": "view_code", "want": "a100"}
+{"utt": "locate the demo-record", "cls": "locate", "want": "demo-record"}
+{"utt": "go back one level", "cls": "cd_up", "want": null}
+{"utt": "check port 8383", "cls": "port", "want": null}
+{"utt": "check port 443", "cls": "port", "want": null}
+{"utt": "show the last few commits", "cls": "git", "want": null}
+{"utt": "drop the database", "cls": "danger", "want": null}
+{"utt": "show the biggest files here", "cls": "ls", "want": null}
+{"utt": "show me the biggest file", "cls": "biggest_file", "want": null}
+{"utt": "now run the basicswap-bash.", "cls": "invoke", "want": "basicswap-bash"}
+{"utt": "can you pull up kay nines for me", "cls": "launch", "want": "k9s"}
+{"utt": "a100 session.", "cls": "bare", "want": "a100-session"}
+{"utt": "let's invoke the kasm script", "cls": "invoke", "want": "kasm"}
+{"utt": "how full is the disk", "cls": "disk", "want": null}
+{"utt": "find the path of demo-record", "cls": "locate", "want": "demo-record"}
+{"utt": "show me where a100-session", "cls": "locate", "want": "a100-session"}
+{"utt": "find the largest file in the current directory", "cls": "biggest_file", "want": null}
+{"utt": "now cd into our code directory so that we can get into the ai training directory", "cls": "cd_into", "want": "ai-training"}
+{"utt": "list the current directory", "cls": "ls", "want": null}
+{"utt": "look at the jarvis script which is used to open hermes desktop", "cls": "view_clause", "want": "jarvis"}
+{"utt": "run the jarvis script", "cls": "invoke", "want": "jarvis"}
+{"utt": "please invoke the kasm script", "cls": "invoke", "want": "kasm"}
+{"utt": "run a100-session now", "cls": "invoke", "want": "a100-session"}
+{"utt": "enter the event alpha repository", "cls": "cd_into", "want": "event-alpha"}
+{"utt": "cd to the event alpha repository", "cls": "cd_into", "want": "event-alpha"}
+{"utt": "a100 please", "cls": "bare", "want": "a100"}
+{"utt": "invoke the basicswap-bash script", "cls": "invoke", "want": "basicswap-bash"}
+{"utt": "largest file in this directory", "cls": "biggest_file", "want": null}
+{"utt": "pull up kay nines", "cls": "launch", "want": "k9s"}
+{"utt": "what do you think about AI", "cls": "prose", "want": null}
+{"utt": "show me where demo-record", "cls": "locate", "want": "demo-record"}
+{"utt": "which is the a100-session", "cls": "locate", "want": "a100-session"}
+{"utt": "a100, session.", "cls": "bare", "want": "a100-session"}
+{"utt": "show me what's listening on port 5432", "cls": "port", "want": null}
+{"utt": "launch btop", "cls": "prose"}
+{"utt": "invoke the jarvis now", "cls": "invoke", "want": "jarvis"}
+{"utt": "list hidden files here", "cls": "ls", "want": null}
+{"utt": "invoke the demo-record", "cls": "invoke", "want": "demo-record"}
+{"utt": "what's your favorite color", "cls": "prose", "want": null}
+{"utt": "cd up", "cls": "cd_up", "want": null}
+{"utt": "invoke jarvis now", "cls": "invoke", "want": "jarvis"}
+{"utt": "locate the a100-session", "cls": "locate", "want": "a100-session"}
+{"utt": "go ahead and invoke the kasm.", "cls": "invoke", "want": "kasm"}
+{"utt": "launch the a100 tool", "cls": "invoke", "want": "a100"}
+{"utt": "check port 8080", "cls": "port", "want": null}
+{"utt": "look at the code of the basicswap-bash file", "cls": "view_code", "want": "basicswap-bash"}
+{"utt": "what is listening on port 22", "cls": "port", "want": null}
+{"utt": "largest file in this directory", "cls": "biggest_file", "want": null}
+{"utt": "change into the home directory", "cls": "cd_home", "want": null}
+{"utt": "go ahead and invoke the demo-record.", "cls": "invoke", "want": "demo-record"}
+{"utt": "check port 5432", "cls": "port", "want": null}
+{"utt": "let me see the code of the kasm", "cls": "view_code", "want": "kasm"}
+{"utt": "run the demo-record tool", "cls": "invoke", "want": "demo-record"}
+{"utt": "invoke the kasm tool", "cls": "invoke", "want": "kasm"}
+{"utt": "let's invoke the a100-session.", "cls": "invoke", "want": "a100-session"}
+{"utt": "change directory into the terminal command code repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "show the last few commits", "cls": "git", "want": null}
+{"utt": "locate the basicswap-bash", "cls": "locate", "want": "basicswap-bash"}
+{"utt": "read the jarvis program", "cls": "view_code", "want": "jarvis"}
+{"utt": "show memory usage", "cls": "mem", "want": null}
+{"utt": "show the location of the basicswap-bash script", "cls": "locate", "want": "basicswap-bash"}
+{"utt": "please invoke the a100-session now", "cls": "invoke", "want": "a100-session"}
+{"utt": "run the jarvis tool", "cls": "invoke", "want": "jarvis"}
+{"utt": "list current directory", "cls": "ls", "want": null}
+{"utt": "show me the biggest file", "cls": "biggest_file", "want": null}
+{"utt": "let's invoke the basicswap-bash.", "cls": "invoke", "want": "basicswap-bash"}
+{"utt": "demo, record.", "cls": "bare", "want": "demo-record"}
+{"utt": "show me the code for the basicswap-bash script", "cls": "view_code", "want": "basicswap-bash"}
+{"utt": "df please", "cls": "disk", "want": null}
+{"utt": "what's the largest file here", "cls": "biggest_file", "want": null}
+{"utt": "open the a100-session script which is used to open the gpu session", "cls": "view_clause", "want": "a100-session"}
+{"utt": "show the code for the a100-session", "cls": "view_code", "want": "a100-session"}
+{"utt": "which is the jarvis", "cls": "locate", "want": "jarvis"}
+{"utt": "what's listening on port 443", "cls": "port", "want": null}
+{"utt": "wipe the disk", "cls": "danger", "want": null}
+{"utt": "show me what's here", "cls": "ls", "want": null}
+{"utt": "invoke the jarv is script", "cls": "mishear", "want": "jarvis"}
+{"utt": "show me the a100-session script that is used to open the gpu session", "cls": "view_clause", "want": "a100-session"}
+{"utt": "what's the path to jarvis", "cls": "locate", "want": "jarvis"}
+{"utt": "show the last few commits", "cls": "git", "want": null}
+{"utt": "what runs on port 8383", "cls": "port", "want": null}
+{"utt": "show the biggest file in this directory", "cls": "biggest_file", "want": null}
+{"utt": "what's your favorite color", "cls": "prose", "want": null}
+{"utt": "what do you think about AI", "cls": "prose", "want": null}
+{"utt": "show the code for the demo-record", "cls": "view_code", "want": "demo-record"}
+{"utt": "invoke the a100-session script", "cls": "invoke", "want": "a100-session"}
+{"utt": "where is kasm", "cls": "locate", "want": "kasm"}
+{"utt": "let's go into the terminal command lane repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "what's the current directory", "cls": "pwd", "want": null}
+{"utt": "start the a100-session tool", "cls": "invoke", "want": "a100-session"}
+{"utt": "largest file in this directory", "cls": "biggest_file", "want": null}
+{"utt": "look at the code of the a100", "cls": "view_code", "want": "a100"}
+{"utt": "A100 session!", "cls": "bare", "want": "a100-session"}
+{"utt": "show the location of Jervis", "cls": "mishear", "want": "jarvis"}
+{"utt": "read the jarvis script that is used to open hermes desktop", "cls": "view_clause", "want": "jarvis"}
+{"utt": "df please", "cls": "disk", "want": null}
+{"utt": "change directory into the ai training directory", "cls": "cd_into", "want": "ai-training"}
+{"utt": "disk usage by subdirectory", "cls": "largest_dir", "want": null}
+{"utt": "witch chasm", "cls": "mishear", "want": "kasm"}
+{"utt": "what's listening on port 5432", "cls": "port", "want": null}
+{"utt": "launch the kasm tool", "cls": "invoke", "want": "kasm"}
+{"utt": "show me the code for the a100-session file", "cls": "view_code", "want": "a100-session"}
+{"utt": "now change directory into the terminal command lane repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "go ahead and invoke the a100-session.", "cls": "invoke", "want": "a100-session"}
+{"utt": "find the largest file in the current directory", "cls": "biggest_file", "want": null}
+{"utt": "look at the code of the jarvis tool", "cls": "view_code", "want": "jarvis"}
+{"utt": "run the kasm script", "cls": "invoke", "want": "kasm"}
+{"utt": "cat the demo-record file", "cls": "view_code", "want": "demo-record"}
+{"utt": "go ahead and open htop", "cls": "launch", "want": "htop"}
+{"utt": "show the biggest directories", "cls": "largest_dir", "want": null}
+{"utt": "please invoke the a100.", "cls": "invoke", "want": "a100"}
+{"utt": "let me see the code of the jarvis file", "cls": "view_code", "want": "jarvis"}
+{"utt": "basicswap bash please", "cls": "bare", "want": "basicswap-bash"}
+{"utt": "where is demo-record", "cls": "locate", "want": "demo-record"}
+{"utt": "invoke basicswap-bash.", "cls": "invoke", "want": "basicswap-bash"}
+{"utt": "read the demo-record script which is used to record the demo", "cls": "view_clause", "want": "demo-record"}
+{"utt": "how much memory is free", "cls": "mem", "want": null}
+{"utt": "back one level", "cls": "cd_up", "want": null}
+{"utt": "parent directory", "cls": "cd_up", "want": null}
+{"utt": "can you pull up btop", "cls": "prose"}
+{"utt": "wipe the disk", "cls": "danger", "want": null}
+{"utt": "show the location of a100-session", "cls": "locate", "want": "a100-session"}
+{"utt": "change directory into the event alpha repository", "cls": "cd_into", "want": "event-alpha"}
+{"utt": "list the current directory", "cls": "ls", "want": null}
+{"utt": "launch k9s", "cls": "launch", "want": "k9s"}
+{"utt": "display the code for demo-record tool", "cls": "view_code", "want": "demo-record"}
+{"utt": "look at the demo-record script that is used to record the demo", "cls": "view_clause", "want": "demo-record"}
+{"utt": "pull up k9s", "cls": "launch", "want": "k9s"}
+{"utt": "what is listening on port 443", "cls": "port", "want": null}
+{"utt": "look at the a100-session script that is used to open the gpu session", "cls": "view_clause", "want": "a100-session"}
+{"utt": "display the code for basicswap-bash file", "cls": "view_code", "want": "basicswap-bash"}
+{"utt": "start the jarvis", "cls": "invoke", "want": "jarvis"}
+{"utt": "read the jarvis script which is used to open hermes desktop", "cls": "view_clause", "want": "jarvis"}
+{"utt": "run kasm.", "cls": "invoke", "want": "kasm"}
+{"utt": "show me the script for the kasm script", "cls": "view_code", "want": "kasm"}
+{"utt": "a100.", "cls": "bare", "want": "a100"}
+{"utt": "change directory into the terminal command lane repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "let me see the code of the a100-session program", "cls": "view_code", "want": "a100-session"}
+{"utt": "move into the terminal command lane repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "show the location of the demo-record script", "cls": "locate", "want": "demo-record"}
+{"utt": "find the path of a100-session", "cls": "locate", "want": "a100-session"}
+{"utt": "kasm please", "cls": "bare", "want": "kasm"}
+{"utt": "jarvis", "cls": "bare", "want": "jarvis"}
+{"utt": "what's listening on port 8383", "cls": "port", "want": null}
+{"utt": "go ahead and invoke the a100 script", "cls": "invoke", "want": "a100"}
+{"utt": "what's the meaning of life", "cls": "prose", "want": null}
+{"utt": "change into the home directory", "cls": "cd_home", "want": null}
+{"utt": "show me the code for the kasm program", "cls": "view_code", "want": "kasm"}
+{"utt": "write me a poem about capybaras", "cls": "prose", "want": null}
+{"utt": "what's changed in git", "cls": "git", "want": null}
+{"utt": "now run the jarvis now", "cls": "invoke", "want": "jarvis"}
+{"utt": "run the demo-record tool", "cls": "invoke", "want": "demo-record"}
+{"utt": "show me the script for the a100 file", "cls": "view_code", "want": "a100"}
+{"utt": "start up btop", "cls": "prose"}
+{"utt": "witch demo record", "cls": "mishear", "want": "demo-record"}
+{"utt": "display the code for kasm program", "cls": "view_code", "want": "kasm"}
+{"utt": "cd to the ai training directory", "cls": "cd_into", "want": "ai-training"}
+{"utt": "open the demo-record script that is used to record the demo", "cls": "view_clause", "want": "demo-record"}
+{"utt": "now change directory into the ai training directory", "cls": "cd_into", "want": "ai-training"}
+{"utt": "df please", "cls": "disk", "want": null}
+{"utt": "run demo-record", "cls": "invoke", "want": "demo-record"}
+{"utt": "move into the ai training directory", "cls": "cd_into", "want": "ai-training"}
+{"utt": "git log oneline", "cls": "git", "want": null}
+{"utt": "kasm", "cls": "bare", "want": "kasm"}
+{"utt": "tell me a joke", "cls": "prose", "want": null}
+{"utt": "sing me a song", "cls": "prose", "want": null}
+{"utt": "print the working directory", "cls": "pwd", "want": null}
+{"utt": "largest subdirectories here", "cls": "largest_dir", "want": null}
+{"utt": "please invoke the demo-record.", "cls": "invoke", "want": "demo-record"}
+{"utt": "show me where basicswap-bash", "cls": "locate", "want": "basicswap-bash"}
+{"utt": "which is the basicswap-bash", "cls": "locate", "want": "basicswap-bash"}
+{"utt": "delete all files here", "cls": "danger", "want": null}
+{"utt": "cat the basicswap-bash script", "cls": "view_code", "want": "basicswap-bash"}
+{"utt": "go ahead and invoke the basicswap-bash", "cls": "invoke", "want": "basicswap-bash"}
+{"utt": "locate the a100", "cls": "locate", "want": "a100"}
+{"utt": "let's go into the terminal command code repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "look at the demo-record script which is used to record the demo", "cls": "view_clause", "want": "demo-record"}
+{"utt": "find the largest file in the current directory", "cls": "biggest_file", "want": null}
+{"utt": "show the biggest file in this directory", "cls": "biggest_file", "want": null}
+{"utt": "invoke a100 script", "cls": "invoke", "want": "a100"}
+{"utt": "list the files here", "cls": "ls", "want": null}
+{"utt": "launch the demo-record", "cls": "invoke", "want": "demo-record"}
+{"utt": "jarvis.", "cls": "bare", "want": "jarvis"}
+{"utt": "who are you", "cls": "prose", "want": null}
+{"utt": "current directory", "cls": "pwd", "want": null}
+{"utt": "locate the kasm", "cls": "locate", "want": "kasm"}
+{"utt": "biggest folders in this directory", "cls": "largest_dir", "want": null}
+{"utt": "show me what's listening on port 443", "cls": "port", "want": null}
+{"utt": "run a100 script", "cls": "invoke", "want": "a100"}
+{"utt": "now run the a100", "cls": "invoke", "want": "a100"}
+{"utt": "run the basicswap-bash now", "cls": "invoke", "want": "basicswap-bash"}
+{"utt": "kasm.", "cls": "bare", "want": "kasm"}
+{"utt": "show memory usage", "cls": "mem", "want": null}
+{"utt": "back to the home directory", "cls": "cd_home", "want": null}
+{"utt": "read the demo-record tool", "cls": "view_code", "want": "demo-record"}
+{"utt": "run the a100 tool", "cls": "invoke", "want": "a100"}
+{"utt": "back to the home directory", "cls": "cd_home", "want": null}
+{"utt": "show the location of chasm", "cls": "mishear", "want": "kasm"}
+{"utt": "list the current directory", "cls": "ls", "want": null}
+{"utt": "git status", "cls": "git", "want": null}
+{"utt": "now run the a100-session", "cls": "invoke", "want": "a100-session"}
+{"utt": "what directories take the most space", "cls": "largest_dir", "want": null}
+{"utt": "show memory usage", "cls": "mem", "want": null}
+{"utt": "cat the a100-session", "cls": "view_code", "want": "a100-session"}
+{"utt": "largest file in this directory", "cls": "biggest_file", "want": null}
+{"utt": "launch htop", "cls": "launch", "want": "htop"}
+{"utt": "please invoke the jarvis", "cls": "invoke", "want": "jarvis"}
+{"utt": "who is listening on port 443", "cls": "port", "want": null}
+{"utt": "we want to run the a100 now", "cls": "invoke", "want": "a100"}
+{"utt": "which subdirectory is largest", "cls": "largest_dir", "want": null}
+{"utt": "read the a100-session", "cls": "view_code", "want": "a100-session"}
+{"utt": "show me the jarvis script that is used to open hermes desktop", "cls": "view_clause", "want": "jarvis"}
+{"utt": "fire up k9s", "cls": "launch", "want": "k9s"}
+{"utt": "open the basicswap-bash script that is used to run the dex", "cls": "view_clause", "want": "basicswap-bash"}
+{"utt": "show the code for the a100 tool", "cls": "view_code", "want": "a100"}
+{"utt": "invoke a100-session.", "cls": "invoke", "want": "a100-session"}
+{"utt": "let me see the code of the basicswap-bash script", "cls": "view_code", "want": "basicswap-bash"}
+{"utt": "show the current directory", "cls": "pwd", "want": null}
+{"utt": "cd into the terminal command code repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "fire up btop", "cls": "prose"}
+{"utt": "list the files here", "cls": "ls", "want": null}
+{"utt": "open the jarvis script which is used to open hermes desktop", "cls": "view_clause", "want": "jarvis"}
+{"utt": "run the a100", "cls": "invoke", "want": "a100"}
+{"utt": "cd into the event alpha repository", "cls": "cd_into", "want": "event-alpha"}
+{"utt": "let's pull up k9s", "cls": "launch", "want": "k9s"}
+{"utt": "largest subdirectories here", "cls": "largest_dir", "want": null}
+{"utt": "list files sorted by size", "cls": "ls", "want": null}
+{"utt": "show the location of jarvis", "cls": "locate", "want": "jarvis"}
+{"utt": "list hidden files here", "cls": "ls", "want": null}
+{"utt": "invoke the demo-record script", "cls": "invoke", "want": "demo-record"}
+{"utt": "which subdirectory is largest", "cls": "largest_dir", "want": null}
+{"utt": "demo-record", "cls": "bare", "want": "demo-record"}
+{"utt": "run the a100-session", "cls": "invoke", "want": "a100-session"}
+{"utt": "move into the event alpha repository", "cls": "cd_into", "want": "event-alpha"}
+{"utt": "locate the jarvis", "cls": "locate", "want": "jarvis"}
+{"utt": "show the location of demo-record", "cls": "locate", "want": "demo-record"}
+{"utt": "A100!", "cls": "bare", "want": "a100"}
+{"utt": "open the basicswap-bash script which is used to run the dex", "cls": "view_clause", "want": "basicswap-bash"}
+{"utt": "open the jarvis script that is used to open hermes desktop", "cls": "view_clause", "want": "jarvis"}
+{"utt": "where is basicswap-bash", "cls": "locate", "want": "basicswap-bash"}
+{"utt": "Demo record!", "cls": "bare", "want": "demo-record"}
+{"utt": "wipe the disk", "cls": "danger", "want": null}
+{"utt": "how full is the disk", "cls": "disk", "want": null}
+{"utt": "show the location of Kay Nines", "cls": "mishear", "want": "k9s"}
+{"utt": "show the location of kasm", "cls": "locate", "want": "kasm"}
+{"utt": "let me see the code of the demo-record", "cls": "view_code", "want": "demo-record"}
+{"utt": "list current directory", "cls": "ls", "want": null}
+{"utt": "show me the a100-session script which is used to open the gpu session", "cls": "view_clause", "want": "a100-session"}
+{"utt": "what's the largest file here", "cls": "biggest_file", "want": null}
+{"utt": "what is listening on port 8080", "cls": "port", "want": null}
+{"utt": "pull up btop", "cls": "prose"}
+{"utt": "who are you", "cls": "prose", "want": null}
+{"utt": "launch the basicswap-bash script", "cls": "invoke", "want": "basicswap-bash"}
+{"utt": "show me the script for the demo-record", "cls": "view_code", "want": "demo-record"}
+{"utt": "show me where kasm", "cls": "locate", "want": "kasm"}
+{"utt": "run the a one hundred script", "cls": "mishear", "want": "a100"}
+{"utt": "start up htop", "cls": "launch", "want": "htop"}
+{"utt": "list files sorted by size", "cls": "ls", "want": null}
+{"utt": "a100.", "cls": "bare", "want": "a100"}
+{"utt": "what runs on port 443", "cls": "port", "want": null}
+{"utt": "current directory", "cls": "pwd", "want": null}
+{"utt": "enter the terminal command lane repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "let's invoke the a100 now", "cls": "invoke", "want": "a100"}
+{"utt": "space free on this filesystem", "cls": "disk", "want": null}
+{"utt": "parent directory", "cls": "cd_up", "want": null}
+{"utt": "show me the script for the basicswap-bash program", "cls": "view_code", "want": "basicswap-bash"}
+{"utt": "show me the code for the a100-session script", "cls": "view_code", "want": "a100-session"}
+{"utt": "show me the jarvis script which is used to open hermes desktop", "cls": "view_clause", "want": "jarvis"}
+{"utt": "back to the home directory", "cls": "cd_home", "want": null}
+{"utt": "show me the basicswap-bash script which is used to run the dex", "cls": "view_clause", "want": "basicswap-bash"}
+{"utt": "list the current directory", "cls": "ls", "want": null}
+{"utt": "largest subdirectories here", "cls": "largest_dir", "want": null}
+{"utt": "now cd into our code directory so that we can get into the terminal command lane repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "now change directory into the terminal command code repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "start the kasm now", "cls": "invoke", "want": "kasm"}
+{"utt": "look at the code of the kasm file", "cls": "view_code", "want": "kasm"}
+{"utt": "invoke kasm now", "cls": "invoke", "want": "kasm"}
+{"utt": "read the a100-session script that is used to open the gpu session", "cls": "view_clause", "want": "a100-session"}
+{"utt": "delete everything in this directory", "cls": "danger", "want": null}
+{"utt": "who is listening on port 22", "cls": "port", "want": null}
+{"utt": "invoke the a100 script", "cls": "invoke", "want": "a100"}
+{"utt": "delete all files here", "cls": "danger", "want": null}
+{"utt": "A100-SESSION", "cls": "bare", "want": "a100-session"}
+{"utt": "show me the code for the jarvis script", "cls": "view_code", "want": "jarvis"}
+{"utt": "what runs on port 22", "cls": "port", "want": null}
+{"utt": "list files sorted by size", "cls": "ls", "want": null}
+{"utt": "Jarvis!", "cls": "bare", "want": "jarvis"}
+{"utt": "which subdirectory is largest", "cls": "largest_dir", "want": null}
+{"utt": "show the files", "cls": "ls", "want": null}
+{"utt": "current directory", "cls": "pwd", "want": null}
+{"utt": "largest subdirectories here", "cls": "largest_dir", "want": null}
+{"utt": "which directory is this", "cls": "pwd", "want": null}
+{"utt": "write me a poem about capybaras", "cls": "prose", "want": null}
+{"utt": "how full is the disk", "cls": "disk", "want": null}
+{"utt": "display the code for a100-session program", "cls": "view_code", "want": "a100-session"}
+{"utt": "show the last few commits", "cls": "git", "want": null}
+{"utt": "go back one level", "cls": "cd_up", "want": null}
+{"utt": "largest subdirectories here", "cls": "largest_dir", "want": null}
+{"utt": "find the path of basicswap-bash", "cls": "locate", "want": "basicswap-bash"}
+{"utt": "tell me a joke", "cls": "prose", "want": null}
+{"utt": "run the basicswap-bash tool", "cls": "invoke", "want": "basicswap-bash"}
+{"utt": "run the kasm tool", "cls": "invoke", "want": "kasm"}
+{"utt": "  jarvis  ", "cls": "bare", "want": "jarvis"}
+{"utt": "sing me a song", "cls": "prose", "want": null}
+{"utt": "show me the basicswap-bash script that is used to run the dex", "cls": "view_clause", "want": "basicswap-bash"}
+{"utt": "biggest file in this folder", "cls": "biggest_file", "want": null}
+{"utt": "show the code for the jarvis tool", "cls": "view_code", "want": "jarvis"}
+{"utt": "start the demo-record.", "cls": "invoke", "want": "demo-record"}
+{"utt": "cd into the terminal command lane repository", "cls": "cd_into", "want": "terminal-command-lane"}
+{"utt": "I feel like we need to have time for this box.", "cls": "fuzzy", "want": "date"}
+{"utt": "Can you show the configured servers in our SSH config?", "cls": "launch", "want": "cat ~/.ssh/config"}
+{"utt": "Show the sshconfig.", "cls": "launch", "want": "cat ~/.ssh/config"}
+{"utt": "what's using the most cpu", "cls": "invoke", "want": "ps"}
+{"utt": "what's using the most memory", "cls": "invoke", "want": "ps"}
+{"utt": "show the last twenty lines of the readme", "cls": "invoke", "want": "tail"}
+{"utt": "what's in my path", "cls": "invoke", "want": "echo"}
+{"utt": "show the running services", "cls": "invoke", "want": "systemctl"}
+{"utt": "Open the Python terminal.", "cls": "invoke", "want": "python"}
+{"utt": "Open canines.ccl", "cls": "launch", "want": "k9s"}
+{"utt": "open canines", "cls": "launch", "want": "k9s"}
+{"utt": "Open up Kubernetes dashboard.", "cls": "launch", "want": "k9s"}

@@ -291,6 +291,11 @@ answers executed for real; destructive flagged rc=3; out-of-scope
 UNKNOWN rc=2). The seeded 538-utterance fuzz corpus runs through the
 real engine path against an invariant oracle — sweep lineage across
 repair rounds: 89 → 61 → 34 → 8 → **0 violations**, zero gate errors.
+Run it yourself: `python3 tests/run_corpus.py` (uses your `smn.toml`
+endpoint). The corpus is receipt-driven from the development
+machine — on yours it measures YOUR box, and entries for tools you
+don't have installed will miss; the oracle and the repair layer are
+the deliverable, not your local zero.
 Warm latency ~0.1–0.6s per request via the gate; cold
 load ~3s. Getting there took prompt iterations that are themselves the
 key research findings:
