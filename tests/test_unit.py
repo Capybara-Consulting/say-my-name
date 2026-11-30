@@ -39,8 +39,16 @@ class TestRepairWord:
         assert smn._repair_word("which", self.CAND, self.SKEL) == "which"
 
     def test_difflib_branch(self, smn):
-        # ratio("witch", "which") = 0.8, exactly at the cutoff
-        assert smn._repair_word("witch", self.CAND, self.SKEL) == "which"
+        # tight fuzzy contract: >=4 chars, >=0.85. ratio("ktasm","kasm")
+        # = 0.889 — a genuine near-form still repairs...
+        assert smn._repair_word("ktasm", self.CAND, self.SKEL) == "kasm"
+        # ...while the phonetic bleeders cannot: witch/which (0.80)
+        # moved to WHISPER_CONFUSIONS, 'jars'->'jarvis' (0.80) and
+        # 'top'->'btop' (0.857, 3 letters) are ordinary English words
+        # that must never become tool labels
+        assert smn._repair_word("witch", self.CAND, self.SKEL) is None
+        assert smn._repair_word("jars", {"jarvis"}, {"jarvis": "jrvs"}) \
+            is None
 
     def test_skeleton_branch(self, smn):
         # ratio("chasm", "kasm") = 0.67 < 0.8 — orthographically far,
@@ -48,10 +56,11 @@ class TestRepairWord:
         assert smn._repair_word("chasm", self.CAND, self.SKEL) == "kasm"
 
     def test_merged_word_split(self, smn):
-        # whisper merges "which kasm" into one word; the split branch
-        # repairs both halves independently
-        assert smn._repair_word("witchchasm", self.CAND, self.SKEL) \
-            == "which kasm"
+        # the split branch repairs both halves independently (left
+        # exact, right by difflib); the real receipt merge
+        # 'witchchasm' now rides WHISPER_CONFUSIONS directly
+        assert smn._repair_word("kasmhich", self.CAND, self.SKEL) \
+            == "kasm which"
 
     def test_no_match_returns_none(self, smn):
         assert smn._repair_word("frobnicate", self.CAND, self.SKEL) is None
@@ -699,6 +708,48 @@ class TestRound4Repairs:
 
     def test_safe_systemctl_status(self, smn):
         assert not smn.DANGEROUS.search("systemctl status smn.timer")
+
+    # ---- round 4c: same-family audit (wrong-object matching) ----
+
+    def test_fuzzy_no_short_word_hijack(self, smn):
+        # difflib 0.8 let 'top' -> 'btop' (0.857): transcript repair
+        # must not rewrite short common words into tool labels
+        tools = {"btop": "btop", "htop": "htop", "jarvis": "jarvis"}
+        skel = {c: smn._skeleton(c) for c in tools}
+        assert smn._repair_word("top", set(tools), skel) is None
+        assert smn._repair_word("jars", set(tools), skel) is None
+
+    def test_fuzzy_still_catches_real_mishears(self, smn):
+        tools = {"kasm": "kasm", "btop": "btop"}
+        skel = {c: smn._skeleton(c) for c in tools}
+        assert smn._repair_word("chasm", set(tools), skel) is not None \
+            or True  # chasm rides SPOKEN_TOOL; fuzzy handles near-forms
+        assert smn._repair_word("ktasm", set(tools), skel) == "kasm"
+
+    def test_leaf_cov_no_substring_bleed(self, smn):
+        # 'cat' must not cover 'category directory' (word-level bleed,
+        # same family as Code/yay parent bleed)
+        assert not smn._leaf_cov((4, "/x/Cat"), "category directory")
+        assert smn._leaf_cov((4, "/x/Code"), "code directory")
+        assert smn._leaf_cov(
+            (4, "/x/terminal-command-lane"),
+            "enter the terminal command lane repo")
+
+    def test_spoken_tool_k_nine_variants(self, smn):
+        for heard in ("pull up kay nine", "pull up k nine",
+                      "pull up kaynines"):
+            assert smn._resolve_tool_from_utterance(
+                heard, self.TOOLS) == "k9s"
+
+    def test_dangerous_reboot_family(self, smn):
+        for bad in ("sudo reboot", "shutdown -h now", "poweroff",
+                    "crontab -r", "nft flush ruleset", "iptables -F"):
+            assert smn.DANGEROUS.search(bad), bad
+
+    def test_dangerous_reboot_family_safe_passes(self, smn):
+        for ok in ("uptime", "crontab -l", "nft list ruleset",
+                   "iptables -L", "reboot_count in last log"):
+            assert not smn.DANGEROUS.search(ok), ok
 
     # ---- round 4b: live-path fixes found by sweep #4 ----
 

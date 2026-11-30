@@ -138,7 +138,10 @@ DANGEROUS = re.compile(
     r">\s*/dev/(sd|nvme)|chmod\s+-R\s+0+|curl[^|]*\|\s*(ba)?sh|"
     r"wget[^|]*\|\s*(ba)?sh|forkbomb|:\(\)\{|"
     r"\bsystemctl\s+(stop|restart|disable|mask)\b|"
-    r"\bdrop\s+(the\s+)?(db|database|table)\b)",
+    r"\bdrop\s+(the\s+)?(db|database|table)\b|"
+    r"\b(shutdown|reboot|halt|poweroff)\b|"
+    r"\bcrontab\s+-r\b|"
+    r"\bnft\s+flush\s+ruleset\b|\biptables(-legacy)?\s+-F\b)",
     re.IGNORECASE)
 
 # History lines that mention secrets never enter the card.
@@ -347,7 +350,13 @@ def _repair_word(bare, candidates, cand_skel):
     each independently repair)."""
     if bare in candidates:
         return bare
-    m = difflib.get_close_matches(bare, candidates, n=1, cutoff=0.8)
+    # fuzzy lane needs length AND closeness: at cutoff 0.8 a 3-letter
+    # word has too many neighbors ('top' -> 'btop' scored 0.857) and
+    # 4-letter plurals bleed ('jars' -> 'jarvis' scored 0.80). This
+    # function rewrites the USER'S WORDS pre-model — a wrong label
+    # here poisons everything downstream.
+    m = (difflib.get_close_matches(bare, candidates, n=1, cutoff=0.85)
+         if len(bare) >= 4 else None)
     if m:
         return m[0]
     sk = _skeleton(bare)
@@ -367,11 +376,16 @@ def _repair_word(bare, candidates, cand_skel):
 
 # Observed whisper confusions — receipt-driven pairs the consonant
 # skeleton matcher cannot bridge. A lone 'exit' transcribed as
-# 'Excellent' (2026-11-29, twice) is the founding entry.
+# 'Excellent' (2026-11-29, twice) is the founding entry. witch/which
+# (founding chasm incident) is phonetic, not orthographic — difflib
+# at 0.80 cannot keep it without also letting 'jars'->'jarvis' (0.80)
+# and 'top'->'btop' (0.857) bleed, so it lives here.
 WHISPER_CONFUSIONS = {
     "excellent": "exit",
     "egg": "exit",
     "eggs": "exit",
+    "witch": "which",
+    "witchchasm": "which kasm",
 }
 
 
@@ -566,6 +580,8 @@ def _port_repair(cmd, utterance):
 # (fire.log 11-29 19:37); 'chasm' is the original live incident.
 SPOKEN_TOOL = {
     "kay nines": "k9s", "kay 9s": "k9s", "kay9s": "k9s",
+    "kay nine": "k9s", "k nine": "k9s", "knines": "k9s",
+    "kaynines": "k9s",
     "canines": "k9s", "canine": "k9s", "chasm": "kasm",
     "javis": "jarvis", "jervis": "jarvis", "jaris": "jarvis",
 }
@@ -621,12 +637,21 @@ def _cov_hit(cand):
 def _leaf_cov(cand, desc):
     """True leaf coverage: the candidate's OWN leaf name — not its
     parent's, which _desc_score's path-string scoring bleeds into
-    every child — sits inside the description. 'Code/yay' scores
-    exactly like 'Code' for 'code directory' (both path strings
-    contain 'code'), but 'yay' has nothing to do with the words, and
-    sibling bleed must not masquerade as a tie."""
+    every child — sits inside the description. Matching is
+    word-tokened, not raw substring: 'cat' must not cover
+    'category' the way 'code' covers 'code directory'. Long leaves
+    (>=8 norm chars) may still substring-match, since a name that
+    long is specific enough that containment is real evidence."""
     leaf = _norm_name(cand[1].split("/")[-1])
-    return bool(leaf) and leaf in _norm_name(desc)
+    if not leaf:
+        return False
+    nd = _norm_name(desc)
+    if len(leaf) >= 8:
+        return leaf in nd
+    # short leaves must match a whole spoken word ('code' in 'code
+    # directory' yes; 'cat' in 'category directory' no)
+    words = re.findall(r"[a-z0-9][a-z0-9-]*", desc.lower())
+    return leaf in words
 
 
 def _pwd_repair(cmd, utterance):
