@@ -834,6 +834,28 @@ class TestRound4Repairs:
             "Enter the terminal command lane repo.", str(tmp_path)) \
             == "cd " + deep
 
+    def test_steering_guard_conversational_mumble(self, smn):
+        # 22:07:47 live receipt: 'I feel like we need to have time
+        # for this box.' answered cd ~/Code/terminal-command-lane —
+        # history steering with zero movement words in the request
+        assert smn._steering_guard(
+            "cd ~/Code/terminal-command-lane",
+            "I feel like we need to have time for this box.") \
+            .startswith("UNKNOWN")
+
+    def test_steering_guard_movement_words_pass(self, smn):
+        for utt in ("I want to go home.",
+                    "I think we should go into the tests directory.",
+                    "let's head back up to the code directory"):
+            assert not smn._steering_guard(
+                "cd Code", utt).startswith("UNKNOWN")
+
+    def test_steering_guard_non_cd_passes(self, smn):
+        assert smn._steering_guard(
+            "lsof -nP -iTCP:8383 -sTCP:LISTEN",
+            "we should check port 8383") \
+            == "lsof -nP -iTCP:8383 -sTCP:LISTEN"
+
     def test_pwd_which_directory_is_this(self, smn):
         assert smn._pwd_repair(
             "which ~/ ", "which directory is this") == "pwd"
