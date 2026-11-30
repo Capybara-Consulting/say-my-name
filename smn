@@ -487,15 +487,57 @@ def _port_repair(cmd, utterance):
     return cmd
 
 
+def _cd_case_repair(cmd, cwd=None):
+    """Small models drop directory casing ('cd code' for Code); on a
+    case-sensitive filesystem that command fails. If a cd target does
+    not exist as written but every path component resolves uniquely
+    case-insensitively from cwd, snap to the real casing. A target
+    with a genuinely unknown component is left alone — honest failure
+    beats path invention."""
+    m = re.match(r"^cd\s+([^\s;&|]+)$", cmd)
+    if not m:
+        return cmd
+    target = m.group(1)
+    if target.startswith(("-", "$")) or target == "/":
+        return cmd
+    cwd = cwd or os.getcwd()
+    cur = cwd
+    fixed = []
+    for part in target.split("/"):
+        if part in (".", "..", ""):
+            fixed.append(part)
+            continue
+        try:
+            entries = os.listdir(cur)
+        except OSError:
+            return cmd
+        if part in entries:
+            fixed.append(part)
+            cur = os.path.join(cur, part)
+            continue
+        hit = {e.lower(): e for e in entries}.get(part.lower())
+        if hit is None:
+            return cmd
+        fixed.append(hit)
+        cur = os.path.join(cur, hit)
+    real = "cd " + "/".join(fixed)
+    if real != cmd:
+        sys.stderr.write("cd-case repair: %r -> %r\n" % (cmd, real))
+        return real
+    return cmd
+
+
 def finalize(cmd, utterance, cwd=None):
     """The deterministic post-processing chain applied to every model
     answer before it is shown to the user: snap respelled card-tool
     names to the card's spelling, repair the view-clause bare-name
-    flip, canonicalize broken port answers. Tests assert on this, not
-    on the raw model round-trip."""
+    flip, canonicalize broken port answers, snap cd targets to the
+    real directory casing. Tests assert on this, not on the raw model
+    round-trip."""
     cmd = _snap_tool_tokens(cmd, utterance, cwd)
     cmd = _view_clause_repair(cmd, utterance)
     cmd = _port_repair(cmd, utterance)
+    cmd = _cd_case_repair(cmd, cwd)
     return cmd
 
 

@@ -365,3 +365,22 @@ class TestDirectToolAndSnap:
             == "ss -tulpn | grep :443"
         # non-port utterances untouched
         assert smn._port_repair("ss -tn", "show connections") == "ss -tn"
+
+    def test_cd_case_repair(self, smn, tmp_path):
+        """Small models drop directory casing; Linux filesystems are
+        case-sensitive, so 'cd code' fails against Code. The repair
+        snaps to the real casing; unknown components are left alone."""
+        (tmp_path / "Code").mkdir()
+        (tmp_path / "Code" / "terminal-command-lane").mkdir()
+        assert smn._cd_case_repair("cd code", str(tmp_path)) == "cd Code"
+        assert smn._cd_case_repair(
+            "cd code/terminal-command-lane", str(tmp_path)) \
+            == "cd Code/terminal-command-lane"
+        assert smn._cd_case_repair(
+            "cd Code", str(tmp_path)) == "cd Code"
+        assert smn._cd_case_repair(
+            "cd sayMyName/codes", str(tmp_path)) == "cd sayMyName/codes"
+        assert smn._cd_case_repair(
+            "ls -la", str(tmp_path)) == "ls -la"
+        assert smn._cd_case_repair(
+            "cd ..", str(tmp_path)) == "cd .."
