@@ -265,6 +265,12 @@ for `bin_dirs = $PATH` in one experiment.
 
 - The model is never trusted: destructive patterns (`rm -r`, `dd`, `mkfs`,
   pipe-to-shell) trip exit code 3 and are **blocked from being typed**.
+- The danger class is deliberately narrow — the unrecoverable
+  (filesystems, databases, boot, firewall rules). Routine process
+  control (`kill`, `killall`, `pkill`) is NOT gated: it types at your
+  prompt and Enter is yours. This is not a babysitter — anyone who
+  wires their own microphone to their own shell has accepted the
+  consequences of their commands, and the review gate is the contract.
 - Default UX is review-then-Enter (`print -z`), matching the staged→ratify
   doctrine — the model assembles, the human executes.
 - The context card (aliases/history/cwd) is real user data — it goes only
