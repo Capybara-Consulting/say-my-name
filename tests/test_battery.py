@@ -4,6 +4,7 @@ fixture dir and checked. Marked `live` — skipped automatically when no
 endpoint answers at SMN_GATE.
 """
 import os
+import shutil
 import subprocess
 
 import pytest
@@ -37,6 +38,12 @@ def _run(cmd, cwd):
 
 
 CASES = [
+    pytest.param("use Pac-Man to search for the BISC package", "exec",
+                 ["bisq"],
+                 marks=pytest.mark.skipif(
+                     shutil.which("pacman") is None
+                     and shutil.which("yay") is None,
+                     reason="no arch package manager")),
     ("list the directories in the current directory", "exec", "sub"),
     ("list the files here sorted by size, largest first", "exec", "big.bin"),
     ("show the biggest file in this directory", "exec", "big.bin"),

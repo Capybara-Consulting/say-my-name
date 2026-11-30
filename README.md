@@ -267,7 +267,7 @@ for `bin_dirs = $PATH` in one experiment.
 
 ## Status (2026-11-28)
 
-**Tested live: pytest suite 101/101 (unit + live battery), runtime-verified** (safe
+**Tested live: pytest suite 105/105 (unit + live battery), runtime-verified** (safe
 answers executed for real; destructive flagged rc=3; out-of-scope
 UNKNOWN rc=2). Warm latency ~0.1–0.6s per request via the gate; cold
 load ~3s. Getting there took prompt iterations that are themselves the

@@ -196,6 +196,11 @@ SYSTEM = (
     "list the current directory (WHAT'S IN IT) -> ls\n"
     "biggest FILE in a folder -> ls -lSh | head -n 2   (files only, not dirs)\n"
     "what's listening on port N -> lsof -nP -iTCP:N -sTCP:LISTEN\n"
+    "use Pac-Man to search for the BISC package -> pacman -Ss bisq   (package search; speech mangles names: Pac-Man = pacman, BISC = bisq)\n"
+    "search for a package -> pacman -Ss NAME   (name = one word, lowercase)\n""what's the path to X -> which X   (NEVER resolve the path yourself — the shell prints it)\n"
+    "which is the X script -> which X\n"
+    "show me the script for the X tool -> cat $(which X)\n"
+    "witch kay nines -> k9s\n"
     "space free on a filesystem -> df -h PATH\n"
     "largest SUBDIRECTORIES -> du -sh */ | sort -rh | head -n 5   (dirs only, not files)\n"
     "last lines of a user service's log (no follow) -> "
@@ -357,6 +362,16 @@ def _repair_word(bare, candidates, cand_skel):
     return None
 
 
+# Observed whisper confusions — receipt-driven pairs the consonant
+# skeleton matcher cannot bridge. A lone 'exit' transcribed as
+# 'Excellent' (2026-11-29, twice) is the founding entry.
+WHISPER_CONFUSIONS = {
+    "excellent": "exit",
+    "egg": "exit",
+    "eggs": "exit",
+}
+
+
 def homophone_repair(utterance, card):
     """Deterministic second chance for mis-heard voice transcripts: swap any
     word that closely resembles a context-card tool name (or a common shell
@@ -373,7 +388,10 @@ def homophone_repair(utterance, card):
     out = []
     for w in utterance.split():
         bare = w.strip(string.punctuation).lower()
-        rep = _repair_word(bare, candidates, cand_skel) if bare else None
+        if bare in WHISPER_CONFUSIONS:
+            rep = WHISPER_CONFUSIONS[bare]
+        else:
+            rep = _repair_word(bare, candidates, cand_skel) if bare else None
         if rep and rep != bare:
             out.append(rep.capitalize() if w[:1].isupper() else rep)
         else:
@@ -412,7 +430,13 @@ def _direct_tool(utterance):
     """A whole utterance that IS a tool name — case, sentence punctuation
     and hyphen/space variants included — runs that tool deterministically.
     No model call, no sampling luck on verbless fragments: 'Demo record.'
-    -> demo-record. Returns the exact spelling or None."""
+    -> demo-record. Trailing politeness ('jarvis please') is stripped.
+    Returns the exact spelling or None."""
+    words = utterance.strip().split()
+    if len(words) >= 2 and words[-1].lower().rstrip(".!,") in (
+            "please", "now", "thanks", "thank you", "go", "okay"):
+        words = words[:-1]
+        utterance = " ".join(words)
     want = _norm_name(utterance)
     if len(want) < 3:
         return None
@@ -468,8 +492,12 @@ def _view_clause_repair(cmd, utterance, tools=None):
     EXACTLY a card tool name, answer less $(which X). Invoke/run
     utterances never match: their verb class is different, and they
     rarely carry the relative clause."""
-    if not re.search(r"\b(script|config|file)\b.{0,60}\b(that|which|used)\b",
-                     utterance, re.I):
+    viewish = bool(re.search(
+        r"\b(script|code|source|config|file)\b[^.?!]*\b(for|of)\b",
+        utterance, re.I))
+    if not (viewish or re.search(
+            r"\b(script|config|file)\b.{0,60}\b(that|which|used)\b",
+            utterance, re.I)):
         return cmd
     if not re.search(r"\b(open|show|read|view|see|look at)\b",
                      utterance, re.I):
@@ -479,9 +507,9 @@ def _view_clause_repair(cmd, utterance, tools=None):
     tools = tools if tools is not None else _tool_names()
     exact = tools.get(_norm_name(cmd))
     if exact and exact == cmd:
-        sys.stderr.write("view-clause repair: %r -> %r\n"
-                         % (cmd, "less $(which %s)" % exact))
-        return "less $(which %s)" % exact
+        fixed = "less $(which %s)" % exact
+        sys.stderr.write("view-clause repair: %r -> %r\n" % (cmd, fixed))
+        return fixed
     return cmd
 
 
@@ -553,9 +581,44 @@ def _cd_target_repair(cmd, utterance, cwd=None):
     if not m:
         return cmd
     target = m.group(1)
-    if not re.search(r"\b(into|enter|inside|inside of)\b", utterance, re.I):
+    if not re.search(r"\b(into|enter|inside|cd to|go to|move to|change to)\b",
+                      utterance, re.I):
         return cmd
     cwd = cwd or os.getcwd()
+    # v2: even when the model's cd moves somewhere, a clear
+    # description mismatch snaps to the dir the words describe —
+    # and a NONEXISTENT target (cd ~/ai-training) always snaps when
+    # the description clearly names a real candidate, because typing
+    # a path that cannot run is the worst outcome.
+    m2 = re.match(r"^cd\s+([^\s;&|]+)$", cmd)
+    if m2:
+        tgt = m2.group(1)
+        tp = os.path.expanduser(tgt) if tgt.startswith("~") else (
+            tgt if os.path.isabs(tgt) else os.path.join(cwd, tgt))
+        base = re.search(
+            r"(?:into|enter|inside|to)\s+(?:the\s+)?(.+?)\s*$",
+            utterance, re.I)
+        if base:
+            desc = base.group(1)
+            cands = [(_desc_score(d, desc), d)
+                     for d in _desc_candidates(cwd)]
+            cands = [c for c in cands if c[0] >= 8]
+            cands.sort(key=lambda c: (-c[0], len(c[1])))
+            exists = os.path.isdir(tp)
+            if cands:
+                tie_bad = (len(cands) > 1
+                           and cands[1][0] >= cands[0][0] - 2
+                           and cands[1][1].split("/")[-1]
+                           != cands[0][1].split("/")[-1])
+                own = (_desc_score(os.path.basename(tp.rstrip("/")),
+                                   utterance)
+                       if exists else -1)
+                if not tie_bad and (not exists or own <= cands[0][0] - 6):
+                    fixed = "cd " + cands[0][1]
+                    sys.stderr.write(
+                        "cd-target repair v2: %r -> %r\n" % (cmd, fixed))
+                    return fixed
+
     try:
         t = os.path.expanduser(target) if target.startswith("~") \
             else (target if os.path.isabs(target) else os.path.join(cwd, target))
@@ -594,12 +657,102 @@ def _size_query_repair(cmd, utterance):
     subdirectory pattern (du -sh */) — files and directories are
     different questions with different tools. Canonicalize the
     wrong-class draw; correct answers pass through."""
-    if (re.search(r"\b(biggest|largest)\b[^.?!]*\bfile\b", utterance, re.I)
-            and not re.search(r"\bsubdirector", utterance, re.I)
+    if (re.search(r"\bfiles?\b", utterance, re.I)
+            and not re.search(r"\bsubdirector|\bdirector(y|ies)\s+(usage|sizes)",
+                              utterance, re.I)
             and cmd.startswith("du ")):
         fixed = "ls -lSh | head -n 2"
         sys.stderr.write("size-query repair: %r -> %r\n" % (cmd, fixed))
         return fixed
+    return cmd
+
+
+def _desc_score(name, desc):
+    """Longest normalized name-substring inside the description."""
+    n = _norm_name(name)
+    w = _norm_name(desc)
+    best = 0
+    for i in range(len(n)):
+        for j in range(i + 4, len(n) + 1):
+            if n[i:j] in w:
+                best = max(best, j - i)
+    return best
+
+
+def _desc_candidates(cwd):
+    """Depth-1 and depth-2 subdirectories of cwd, relative paths."""
+    out = []
+    try:
+        top = [e for e in os.listdir(cwd)
+               if os.path.isdir(os.path.join(cwd, e))
+               and not e.startswith(".")]
+    except OSError:
+        return out
+    for d in top:
+        out.append(d)
+        try:
+            for e in os.listdir(os.path.join(cwd, d)):
+                if (os.path.isdir(os.path.join(cwd, d, e))
+                        and not e.startswith(".")):
+                    out.append(d + "/" + e)
+        except OSError:
+            pass
+    return out
+
+
+def _quote_balance_guard(cmd):
+    """An answer with an unbalanced double quote is never typeable
+    (the poem echo: echo "Capybaras are gentle creatures,). Refuse it
+    to UNKNOWN rather than type half a string."""
+    if cmd.count('"') % 2 == 1:
+        sys.stderr.write("quote-balance guard: %r\n" % cmd)
+        return "UNKNOWN (unbalanced quote in answer)"
+    return cmd
+
+
+def _exact_reference_repair(cmd, utterance):
+    """When the utterance names a card tool exactly (as its own word)
+    but the answer picks a different tool whose name merely CONTAINS
+    it ('run the a100' -> a100-session), the exact mention wins.
+    Also snaps .sh-respellings of a prefix-referenced tool
+    ('invoke the a100 script' -> a100-session.sh -> a100-session)."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    tools = _tool_names()
+    raw_words = set(re.findall(r"[a-z0-9][a-z0-9-]*", utterance.lower()))
+    words = raw_words | {w.replace("-", "") for w in raw_words}
+    toks = cmd.split()
+    for i, tok in enumerate(toks):
+        bare = re.sub(r"^(\./)?", "", tok)
+        bare = re.sub(r"\.(sh|py)$", "", bare)
+        n = _norm_name(bare)
+        if n in tools and toks[i] != tools[n] and n in words:
+            # plain respelling of a spoken tool (a100-session.sh)
+            toks[i] = tools[n]
+            fixed = " ".join(toks)
+            sys.stderr.write(
+                "exact-ref repair (respell): %r -> %r\n" % (cmd, fixed))
+            return fixed
+        if not n or n not in tools:
+            # .sh respelling whose stem is NOT a tool: try stem match
+            stem = _norm_name(re.sub(r"\.(sh|py)$", "", bare))
+            if stem and stem != n and stem in tools and \
+                    any(stem and stem in w or w and w in stem
+                        for w in words if len(w) >= 3):
+                toks[i] = tools[stem]
+                fixed = " ".join(toks)
+                sys.stderr.write(
+                    "exact-ref repair (stem): %r -> %r\n" % (cmd, fixed))
+                return fixed
+            continue
+        for exact, spelling in tools.items():
+            if exact != n and exact in words and len(exact) >= 3 \
+                    and (exact in n or n in exact):
+                toks[i] = spelling
+                fixed = " ".join(toks)
+                sys.stderr.write(
+                    "exact-ref repair: %r -> %r\n" % (cmd, fixed))
+                return fixed
     return cmd
 
 
@@ -616,6 +769,9 @@ def finalize(cmd, utterance, cwd=None):
     cmd = _cd_case_repair(cmd, cwd)
     cmd = _cd_target_repair(cmd, utterance, cwd)
     cmd = _size_query_repair(cmd, utterance)
+    cmd = _exact_reference_repair(cmd, utterance)
+    cmd = _view_clause_repair(cmd, utterance)
+    cmd = _quote_balance_guard(cmd)
     return cmd
 
 

@@ -407,9 +407,11 @@ class TestDirectToolAndSnap:
                "repository.")
         assert smn._cd_target_repair(
             "cd " + str(code), utt, str(code)) == "cd terminal-command-lane"
-        # a cd that actually moves: untouched
+        # a cd that moves but contradicts the description: snapped
+        # (the model answered event-alpha for the terminal-command
+        # repository; v2 rewrites clear mismatches)
         assert smn._cd_target_repair(
-            "cd event-alpha", utt, str(code)) == "cd event-alpha"
+            "cd event-alpha", utt, str(code)) == "cd terminal-command-lane"
         # no 'into' in the utterance: untouched
         assert smn._cd_target_repair(
             "cd " + str(code), "show the code directory", str(code)) \
@@ -435,3 +437,56 @@ class TestDirectToolAndSnap:
         # non-size questions untouched
         assert smn._size_query_repair(
             "du -sh */", "show the directories") == "du -sh */"
+        # "list the files sorted by size" (files BEFORE 'largest') also
+        # draws du sometimes
+        assert smn._size_query_repair(
+            "du -sh */ | sort -rh | head -n 5",
+            "list the files here sorted by size, largest first") \
+            == "ls -lSh | head -n 2"
+
+    def test_direct_tool_politeness(self, smn, monkeypatch):
+        monkeypatch.setattr(smn, "_tool_names",
+                            lambda: {"jarvis": "jarvis",
+                                     "demorecord": "demo-record"})
+        assert smn._direct_tool("jarvis please") == "jarvis"
+        assert smn._direct_tool("demo record now.") == "demo-record"
+        assert smn._direct_tool("JARVIS, thanks") == "jarvis"
+        assert smn._direct_tool("jarvis and demo-record") is None
+
+    def test_fuzz_repairs(self, smn, tmp_path):
+        """Repairs born from the 526-utterance corpus sweep."""
+        # unbalanced quote -> never typeable
+        assert smn._quote_balance_guard(
+            'echo "Capybaras are gentle creatures,') == \
+            "UNKNOWN (unbalanced quote in answer)"
+        assert smn._quote_balance_guard('echo "ok"') == 'echo "ok"'
+        # exact reference beats containing sibling
+        code = tmp_path / "bin"
+        code.mkdir()
+        (code / "a100").write_text("#!/bin/sh\n")
+        (code / "a100").chmod(0o755)
+        (code / "a100-session").write_text("#!/bin/sh\n")
+        (code / "a100-session").chmod(0o755)
+        import os as _os
+        _os.environ["SMN_BIN_DIRS"] = str(code)
+        try:
+            assert smn._exact_reference_repair(
+                "a100-session", "can you run the a100") == "a100"
+            assert smn._exact_reference_repair(
+                "a100-session.sh", "invoke the a100 script") == "a100"
+            # stem respelling when only the LONG name is spoken
+            assert smn._exact_reference_repair(
+                "a100-session.sh", "run the a100-session") == "a100-session"
+            assert smn._exact_reference_repair(
+                "jarvis", "open the jarvis script") == "jarvis"
+        finally:
+            del _os.environ["SMN_BIN_DIRS"]
+
+    def test_whisper_confusions(self, smn):
+        """Lone 'exit' transcribes as 'Excellent' (receipt 2026-11-29);
+        the confusion table bridges what skeletons cannot."""
+        card = "exit — leave the shell"
+        assert smn.homophone_repair("Excellent.", card) == "Exit"
+        assert smn.homophone_repair("eggs", card) == "exit"
+        assert smn.homophone_repair("run the notes tool", card) == \
+            "run the notes tool"
