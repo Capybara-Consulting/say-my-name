@@ -16,6 +16,11 @@ a focus-watcher helper).
 
 ![say my name — one sentence in, one command typed, Enter is yours](assets/demo.gif)
 
+*Mid-demo the engine mishears a mumble — `# heard: Goof backup
+director.` — and types `mkdir -p ~/backups`. It was never run:
+reviewed, rejected with Ctrl-C, next utterance proceeds. The review
+step is the safety model, and the GIF shows it working.*
+
 Say **"pull up kay nines"** — two spoken words. The digit never exists
 in speech, and neither does a dash: "K-NINES" is only how this page
 writes the pronunciation. 0.57 s later, `k9s` is sitting at your
