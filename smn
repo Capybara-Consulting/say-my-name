@@ -914,6 +914,14 @@ def _verbatim_guard(cmd, utterance):
     return cmd
 
 
+def _cd_slash_repair(cmd):
+    """Model variance sometimes draws 'cd ~/' — the trailing slash
+    is a non-canonical spelling of the same movement (sweep #13:
+    'go home' drew it). Canonicalize; behavior is identical in
+    every shell."""
+    return re.sub(r"^cd\s+~/+\s*$", "cd ~", cmd)
+
+
 def _cd_case_repair(cmd, cwd=None):
     """Small models drop directory casing ('cd code' for Code); on a
     case-sensitive filesystem that command fails. If a cd target does
@@ -1438,6 +1446,32 @@ def _launch_snap_repair(cmd, utterance, tools=None):
                 from_history = True
                 break
     if not tool:
+        # absent-tool launch ask — sweep #13: 'pull up btop' drew
+        # a100-session.sh up (btop is not installed). The model
+        # substituted a carded tool it likes better; absence is a
+        # fact, not a gap to fill. When the answer names a carded
+        # tool that shares NO name-token with the utterance and
+        # neither the resolver nor history found anything, refuse.
+        stop = ("start", "open", "launch", "fire", "pull", "invoke",
+                "execute", "run", "please", "up", "the", "process",
+                "kill", "stop", "quit", "browser", "terminal", "app",
+                "application", "program", "editor", "tool", "client",
+                "dashboard", "manager", "window")
+        words = [w.lower() for w in
+                 re.findall(r"[A-Za-z0-9_-]{4,}", utterance)]
+        words = [w for w in words if w not in stop]
+        if words and cmd and not cmd.upper().startswith("UNKNOWN"):
+            toks = cmd.split()
+            bare = re.sub(r"^(\./)?", "", toks[0]) if toks else ""
+            bare = re.sub(r"\.(sh|py)$", "", bare)
+            nb = _norm_name(bare)
+            if nb and nb in tools:
+                related = any(w in nb or nb in w for w in words)
+                if not related:
+                    sys.stderr.write(
+                        "absent-tool guard: %r not installed; model "
+                        "substituted %r\n" % (words[-1], bare))
+                    return "UNKNOWN (tool not installed: %s)" % words[-1]
         return cmd
     if cmd and not cmd.upper().startswith("UNKNOWN"):
         toks = cmd.split()
@@ -1595,6 +1629,7 @@ def finalize(cmd, utterance, cwd=None):
     cmd = _port_repair(cmd, utterance)
     cmd = _steering_guard(cmd, utterance)
     cmd = _cd_intent_repair(cmd, utterance, cwd)
+    cmd = _cd_slash_repair(cmd)
     cmd = _cd_case_repair(cmd, cwd)
     cmd = _cd_target_repair(cmd, utterance, cwd)
     cmd = _cd_up_repair(cmd, utterance)

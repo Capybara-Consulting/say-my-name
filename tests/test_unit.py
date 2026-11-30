@@ -1033,6 +1033,34 @@ class TestRound1130Battery:
         assert smn._launch_snap_repair(
             "canines", "Open canines.ccl") == "k9s"
 
+    def test_cd_slash_canonical(self, smn):
+        assert smn._cd_slash_repair("cd ~/") == "cd ~"
+        assert smn._cd_slash_repair("cd ~//") == "cd ~"
+        assert smn._cd_slash_repair("cd ~/Code") == "cd ~/Code"
+
+    def test_absent_tool_guard(self, smn, tools):
+        tools["a100session"] = "a100-session.sh"
+        assert smn._launch_snap_repair(
+            "a100-session.sh up", "pull up btop") \
+            .startswith("UNKNOWN (tool not installed: btop)")
+        # non-carded answers pass through untouched
+        cmd2 = "htop"
+        assert smn._launch_snap_repair(cmd2, "run htop") == cmd2
+
+    def test_history_lane_defers_to_installed_answer(
+            self, smn, tools, monkeypatch, tmp_path):
+        h = tmp_path / "hist"
+        h.write_text(": 1:0;brave-proxy\n")
+        monkeypatch.setattr(smn, "HIST", str(h))
+        monkeypatch.setattr(
+            smn.shutil, "which",
+            lambda n: "/usr/local/bin/" + n
+            if n in ("brave-iceland", "brave-proxy") else None)
+        # the model already named an installed tool; history
+        # recency fills gaps, it never outranks a valid answer
+        cmd = "brave-iceland"
+        assert smn._launch_snap_repair(cmd, "PQ Brave browser.") == cmd
+
     # ---- clause retry: noise-prefixed imperatives ----
     def test_clause_retry_extracts_imperative(self, smn):
         assert smn._clause_retry(
