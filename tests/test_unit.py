@@ -394,3 +394,44 @@ class TestDirectToolAndSnap:
         lin = smn._system_bin_dirs("linux")
         assert "/opt/homebrew/bin" not in lin
         assert "/usr/local/bin" not in lin
+
+    def test_cd_target_repair(self, smn, tmp_path):
+        """'cd into the terminal command code repository' from inside
+        ~/Code answered 'cd ~/Code' (a no-op). The repair picks the
+        matching subdirectory when the cd goes nowhere."""
+        code = tmp_path / "Code"
+        code.mkdir()
+        (code / "terminal-command-lane").mkdir()
+        (code / "event-alpha").mkdir()
+        utt = ("Now change directory into the terminal command code "
+               "repository.")
+        assert smn._cd_target_repair(
+            "cd " + str(code), utt, str(code)) == "cd terminal-command-lane"
+        # a cd that actually moves: untouched
+        assert smn._cd_target_repair(
+            "cd event-alpha", utt, str(code)) == "cd event-alpha"
+        # no 'into' in the utterance: untouched
+        assert smn._cd_target_repair(
+            "cd " + str(code), "show the code directory", str(code)) \
+            == "cd " + str(code)
+        # ambiguity: two near-equal candidates pass through
+        (code / "terminal-command-lane2").mkdir()
+        assert smn._cd_target_repair(
+            "cd " + str(code), utt, str(code)) == "cd " + str(code)
+
+    def test_size_query_repair(self, smn):
+        utt = "show the biggest file in this directory"
+        assert smn._size_query_repair(
+            "du -sh */ | sort -rh | head -n 2", utt) \
+            == "ls -lSh | head -n 2"
+        # subdirectory questions keep du
+        assert smn._size_query_repair(
+            "du -sh */ | sort -rh | head -n 5",
+            "which subdirectory is largest") \
+            == "du -sh */ | sort -rh | head -n 5"
+        # already-correct answers untouched
+        assert smn._size_query_repair("ls -lSh | head -n 2", utt) \
+            == "ls -lSh | head -n 2"
+        # non-size questions untouched
+        assert smn._size_query_repair(
+            "du -sh */", "show the directories") == "du -sh */"

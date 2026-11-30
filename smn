@@ -192,11 +192,12 @@ SYSTEM = (
     "open the notes script that is used to take notes -> less $(which notes)\n"
     "invoke/run the X script or tool -> X   (invoke/run = EXECUTE)\n"
     "pull up X -> X   (pull up = LAUNCH, e.g. pull up kay nines -> k9s)\n"
-    "current directory -> pwd\n"
-    "biggest file in a folder -> ls -lSh | head -n 2\n"
+    "what's the current directory (WHERE am I) -> pwd\n"
+    "list the current directory (WHAT'S IN IT) -> ls\n"
+    "biggest FILE in a folder -> ls -lSh | head -n 2   (files only, not dirs)\n"
     "what's listening on port N -> lsof -nP -iTCP:N -sTCP:LISTEN\n"
     "space free on a filesystem -> df -h PATH\n"
-    "largest subdirectories -> du -sh */ | sort -rh | head -n 5\n"
+    "largest SUBDIRECTORIES -> du -sh */ | sort -rh | head -n 5   (dirs only, not files)\n"
     "last lines of a user service's log (no follow) -> "
     "journalctl --user -u NAME -n 30")
 
@@ -540,6 +541,68 @@ def _cd_case_repair(cmd, cwd=None):
     return cmd
 
 
+def _cd_target_repair(cmd, utterance, cwd=None):
+    """Navigation-by-description answered one level short: the model
+    says 'cd ~/Code' while the user — already IN ~/Code — asked for
+    the repository inside it. When a cd resolves to the cwd itself (a
+    no-op move) and the utterance asks to go INTO something, pick the
+    cwd subdirectory whose normalized name best matches the
+    utterance's describing words. Requires a clear unique winner;
+    ambiguity passes through untouched."""
+    m = re.match(r"^cd\s+([^\s;&|]+)$", cmd)
+    if not m:
+        return cmd
+    target = m.group(1)
+    if not re.search(r"\b(into|enter|inside|inside of)\b", utterance, re.I):
+        return cmd
+    cwd = cwd or os.getcwd()
+    try:
+        t = os.path.expanduser(target) if target.startswith("~") \
+            else (target if os.path.isabs(target) else os.path.join(cwd, target))
+        if os.path.realpath(t) != os.path.realpath(cwd):
+            return cmd
+        entries = [e for e in os.listdir(cwd)
+                   if os.path.isdir(os.path.join(cwd, e))
+                   and not e.startswith(".")]
+    except OSError:
+        return cmd
+    if not entries:
+        return cmd
+    want = _norm_name(utterance)
+    def score(e):
+        n = _norm_name(e)
+        best = 0
+        for i in range(len(n)):
+            for j in range(i + 4, len(n) + 1):
+                if n[i:j] in want:
+                    best = max(best, j - i)
+        return best
+    scored = sorted(((score(e), e) for e in entries), reverse=True)
+    if scored[0][0] < 8:
+        return cmd
+    if len(scored) > 1 and scored[1][0] >= scored[0][0] - 2:
+        return cmd
+    fixed = "cd " + scored[0][1]
+    if fixed != cmd:
+        sys.stderr.write("cd-target repair: %r -> %r\n" % (cmd, fixed))
+        return fixed
+    return cmd
+
+
+def _size_query_repair(cmd, utterance):
+    """""biggest/largest FILE" questions sometimes draw the
+    subdirectory pattern (du -sh */) — files and directories are
+    different questions with different tools. Canonicalize the
+    wrong-class draw; correct answers pass through."""
+    if (re.search(r"\b(biggest|largest)\b[^.?!]*\bfile\b", utterance, re.I)
+            and not re.search(r"\bsubdirector", utterance, re.I)
+            and cmd.startswith("du ")):
+        fixed = "ls -lSh | head -n 2"
+        sys.stderr.write("size-query repair: %r -> %r\n" % (cmd, fixed))
+        return fixed
+    return cmd
+
+
 def finalize(cmd, utterance, cwd=None):
     """The deterministic post-processing chain applied to every model
     answer before it is shown to the user: snap respelled card-tool
@@ -551,6 +614,8 @@ def finalize(cmd, utterance, cwd=None):
     cmd = _view_clause_repair(cmd, utterance)
     cmd = _port_repair(cmd, utterance)
     cmd = _cd_case_repair(cmd, cwd)
+    cmd = _cd_target_repair(cmd, utterance, cwd)
+    cmd = _size_query_repair(cmd, utterance)
     return cmd
 
 
