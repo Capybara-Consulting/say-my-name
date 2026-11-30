@@ -986,6 +986,26 @@ class TestRound1130Battery:
         out = smn._view_clause_repair(utt, utt)
         assert out == "less $(which basicswap-bash)"
 
+    # ---- version snap: generic ask, versioned answer ----
+    def test_version_snap_generic(self, smn, monkeypatch):
+        monkeypatch.setattr(
+            smn.shutil, "which",
+            lambda n: "/usr/bin/" + n if n == "python" else None)
+        assert smn._version_snap_repair(
+            "python3.11", "Open the Python terminal.") == "python"
+        # versioned ask keeps the version
+        assert smn._version_snap_repair(
+            "python3.11", "open the python 3.11 terminal") == "python3.11"
+        # multi-word answers out of scope
+        assert smn._version_snap_repair(
+            "python3.11 -q", "open the python terminal") == "python3.11 -q"
+        # bare unversioned names never match the regex
+        assert smn._version_snap_repair(
+            "k9s", "pull up k9s") == "k9s"
+        # base word must appear in the ask
+        assert smn._version_snap_repair(
+            "python3.11", "open the ruby terminal") == "python3.11"
+
     # ---- exact-ref must preserve surrounding punctuation ----
     def test_exact_ref_respell_keeps_paren(self, smn, tools):
         cmd = "cat $(which notes)"

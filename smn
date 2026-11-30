@@ -1308,6 +1308,32 @@ def _bare_tool_guard(cmd, utterance):
     return "UNKNOWN (tool not installed: %s)" % c
 
 
+def _version_snap_repair(cmd, utterance):
+    """A generic ask answered with a versioned variant — 11-30 live
+    receipt: 'Open the Python terminal.' drew python3.11 (the card
+    carries ~/.local/bin/python3.11; the generic `python` lives in
+    /usr/bin, which the card skips). No version words in the ask +
+    a bare versioned answer + the unversioned name on PATH -> snap
+    to the generic name the user spoke. Versioned asks keep their
+    version; multi-word answers are out of scope (tight to the
+    receipt class)."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    if re.search(r"\b\d+(\.\d+)+\b", utterance):
+        return cmd
+    c = cmd.strip()
+    m = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_-]*?)(\d+(?:\.\d+)*)", c)
+    if not m:
+        return cmd
+    base = m.group(1)
+    if not re.search(r"\b" + re.escape(base) + r"\b", utterance, re.I):
+        return cmd
+    if shutil.which(base):
+        sys.stderr.write("version-snap repair: %r -> %r\n" % (cmd, base))
+        return base
+    return cmd
+
+
 def _witch_which_repair(cmd, utterance):
     """'witch kay nines' is a locate ask in disguise — the 11-30
     sweep drew a100-session from the card instead of answering the
@@ -1455,6 +1481,7 @@ def finalize(cmd, utterance, cwd=None):
     cmd = _locate_flip_repair(cmd, utterance)
     cmd = _view_clause_repair(cmd, utterance)
     cmd = _launch_confusion_repair(cmd, utterance)
+    cmd = _version_snap_repair(cmd, utterance)
     cmd = _prose_guard(cmd, utterance)
     cmd = _verbatim_guard(cmd, utterance)
     cmd = _quote_balance_guard(cmd)
