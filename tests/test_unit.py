@@ -1033,6 +1033,19 @@ class TestRound1130Battery:
         assert smn._launch_snap_repair(
             "canines", "Open canines.ccl") == "k9s"
 
+    def test_uptime_repair(self, smn):
+        # the receipt: history attractor beat the fact tool
+        assert smn._uptime_repair(
+            "journalctl --user -u kube-node -n 30", "Show the uptime.") \
+            == "uptime"
+        # idempotent when the model already answered right
+        assert smn._uptime_repair(
+            "uptime", "What's the current uptime for this server?") \
+            == "uptime"
+        # no uptime word -> untouched
+        assert smn._uptime_repair(
+            "git status", "show the git status") == "git status"
+
     def test_cd_slash_canonical(self, smn):
         assert smn._cd_slash_repair("cd ~/") == "cd ~"
         assert smn._cd_slash_repair("cd ~//") == "cd ~"

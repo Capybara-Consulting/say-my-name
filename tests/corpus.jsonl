@@ -536,3 +536,4 @@
 {"utt": "Open canines.ccl", "cls": "launch", "want": "k9s"}
 {"utt": "open canines", "cls": "launch", "want": "k9s"}
 {"utt": "Open up Kubernetes dashboard.", "cls": "launch", "want": "k9s"}
+{"utt": "Show the uptime.", "cls": "launch", "want": "uptime"}

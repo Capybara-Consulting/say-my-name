@@ -294,7 +294,7 @@ to skip audit in a room where a command can reimage a target.
 
 **Tested live: pytest suite 150/150 (unit + live battery), runtime-verified** (safe
 answers executed for real; destructive flagged rc=3; out-of-scope
-UNKNOWN rc=2). The seeded 538-utterance fuzz corpus runs through the
+UNKNOWN rc=2). The seeded 539-utterance fuzz corpus runs through the
 real engine path against an invariant oracle — sweep lineage across
 repair rounds: 89 → 61 → 34 → 8 → **0 violations**, zero gate errors.
 Run it yourself: `python3 tests/run_corpus.py` (uses your `smn.toml`

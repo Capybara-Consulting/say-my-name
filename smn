@@ -1569,6 +1569,24 @@ def _tail_repair(cmd, utterance, cwd=None):
     return fixed
 
 
+def _uptime_repair(cmd, utterance):
+    """11-30 live receipt: 'Show the uptime.' drew
+    journalctl --user -u kube-node -n 30 — the model's history attractor
+    (a dense cluster of cluster-diagnostics commands at the top of
+    the card's history section) beat a one-word fact tool on a
+    short phrasing. Uptime is a deterministic one-word answer:
+    a view/question verb plus 'uptime' -> `uptime`, whatever the
+    model sampled."""
+    if re.search(r"\buptime\b", utterance, re.I) and re.search(
+            r"\b(show|what|whats|what's|tell|check|get|current|"
+            r"long|been)\b", utterance, re.I):
+        if cmd and cmd.split() and cmd.split()[0] == "uptime":
+            return cmd
+        sys.stderr.write("uptime repair: %r -> uptime\n" % cmd)
+        return "uptime"
+    return cmd
+
+
 def _path_query_repair(cmd, utterance):
     """"what's in my path" drew `which *` — in zsh the glob expands
     to cwd files before which ever sees it. The direct read is
@@ -1622,6 +1640,7 @@ def finalize(cmd, utterance, cwd=None):
     cmd = _ssh_config_repair(cmd, utterance)
     cmd = _witch_which_repair(cmd, utterance)
     cmd = _top_proc_repair(cmd, utterance)
+    cmd = _uptime_repair(cmd, utterance)
     cmd = _path_query_repair(cmd, utterance)
     cmd = _services_query_repair(cmd, utterance)
     cmd = _tail_repair(cmd, utterance, cwd)
