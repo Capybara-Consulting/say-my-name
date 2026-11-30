@@ -272,6 +272,18 @@ for `bin_dirs = $PATH` in one experiment.
 - Test harness executes only allowlisted read-only commands (ls/find/df/ss
   … + grep/head/sort pipes) — see `tests/run_battery.py`.
 
+## Where it earns its keep
+
+The engine is stdlib-only and talks to exactly one network peer: the
+OpenAI-compatible endpoint in your `smn.toml`. Point it at localhost,
+run the STT and the model on the same box, and the network cable can
+stay unplugged — no telemetry, no vendor, nothing to meter. That makes
+it a fit for the rooms where a cloud assistant isn't a worse option
+but a disqualified one: air-gapped analysis boxes, classified
+segments, adversarial labs where the mic policy writes the
+requirements. Add the review-then-Enter default and voice doesn't get
+to skip audit in a room where a command can reimage a target.
+
 ## Status (2026-11-29)
 
 **Tested live: pytest suite 150/150 (unit + live battery), runtime-verified** (safe
