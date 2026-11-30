@@ -1143,6 +1143,95 @@ def _exact_reference_repair(cmd, utterance):
     return cmd
 
 
+def _ssh_config_repair(cmd, utterance):
+    """ssh-config questions have no tool and no card lane — the
+    11-30 receipts: 'Can you show the configured servers in our SSH
+    config?' refused twice, then 'Show the sshconfig.' typed the
+    hallucinated binary `sshconfig` (command not found). The
+    grounded object is the FILE ~/.ssh/config; view verbs plus
+    ssh-config nouns cat it. No config on this box -> UNKNOWN."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    if not re.search(r"\b(show|list|display|view|see|print|dump|read|"
+                     r"open|what|which)\b", utterance, re.I):
+        return cmd
+    if not re.search(r"\bssh[\s-]?configs?\b|\bsshconfig\b|"
+                     r"\bservers?\s+in\s+(our|the|my|this)?\s*ssh\b|"
+                     r"\bconfigured\s+(ssh\s+)?(servers?|hosts?|machines?)\b|"
+                     r"\bssh\s+(hosts?|machines?)\b",
+                     utterance, re.I):
+        return cmd
+    if os.path.exists(os.path.expanduser("~/.ssh/config")):
+        sys.stderr.write("ssh-config repair: %r -> cat ~/.ssh/config\n"
+                         % cmd)
+        return "cat ~/.ssh/config"
+    sys.stderr.write("ssh-config repair: no ~/.ssh/config on box\n")
+    return "UNKNOWN (no ~/.ssh/config on this machine)"
+
+
+_ZSH_BUILTINS = {
+    "cd", "pwd", "echo", "print", "printf", "export", "set", "unset",
+    "alias", "unalias", "history", "type", "whence", "which", "source",
+    "hash", "true", "false", "test", "read", "pushd", "popd", "dirs",
+    "jobs", "fg", "bg", "kill", "wait", "time", "eval", "exec", "exit",
+    "return", "shift", "getopts", "umask", "ulimit", "local", "declare",
+    "typeset", "let", "setopt", "unsetopt", "emulate", "builtin",
+    "command", "chdir", "autoload", "compinit", "zle", "vared", "fc",
+    "sched", "limit", "zmodload", "run-help",
+}
+
+
+def _respell_targets():
+    """Names the respell/repair machinery is ALLOWED to type even
+    when which() can't see them: card-grounded names produced by
+    SPOKEN_TOOL / WHISPER_CONFUSIONS rewrites."""
+    out = set()
+    for v in SPOKEN_TOOL.values():
+        out.update(v.split())
+    for v in WHISPER_CONFUSIONS.values():
+        out.update(v.split())
+    return out
+
+
+def _bare_tool_guard(cmd, utterance):
+    """Output-side existence check. The README's 'spoken names
+    resolve against installed spellings, never guessed ones' applies
+    to what gets TYPED, not just to references — 11-30 receipt:
+    'Show the sshconfig.' -> `sshconfig` -> zsh: command not found.
+    A bare single-word command that is no builtin, not on PATH, not
+    in a bin_dir, not an alias, and not a repair-produced card name
+    is a hallucinated binary: refuse as UNKNOWN rather than type a
+    guaranteed error. Pipelines, paths, assignments and multi-word
+    commands are out of scope (deliberately tight to the receipt
+    class)."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    c = cmd.strip()
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", c):
+        return cmd
+    if c in _ZSH_BUILTINS:
+        return cmd
+    if c in _respell_targets():
+        return cmd
+    if shutil.which(c):
+        return cmd
+    for d in bin_dirs():
+        if os.path.isdir(d) and c in os.listdir(d):
+            return cmd
+    if re.search(r"\b" + re.escape(c) + r"\b",
+                 os.environ.get("SMN_ALIASES", "")):
+        return cmd
+    try:
+        al = sh("grep -hoE 'alias\\s+[\\w.-]+' " + ZSHRC
+                + " 2>/dev/null") or ""
+    except Exception:
+        al = ""
+    if re.search(r"alias\s+" + re.escape(c) + r"\b", al):
+        return cmd
+    sys.stderr.write("bare-tool guard: %r not installed on this box\n" % c)
+    return "UNKNOWN (tool not installed: %s)" % c
+
+
 def finalize(cmd, utterance, cwd=None):
     """The deterministic post-processing chain applied to every model
     answer before it is shown to the user: snap respelled card-tool
@@ -1153,6 +1242,7 @@ def finalize(cmd, utterance, cwd=None):
     cmd = _snap_tool_tokens(cmd, utterance, cwd)
     cmd = _view_clause_repair(cmd, utterance)
     cmd = _pwd_repair(cmd, utterance)
+    cmd = _ssh_config_repair(cmd, utterance)
     cmd = _view_bare_tool_repair(cmd, utterance)
     cmd = _port_repair(cmd, utterance)
     cmd = _steering_guard(cmd, utterance)
@@ -1172,6 +1262,10 @@ def finalize(cmd, utterance, cwd=None):
     cmd = _prose_guard(cmd, utterance)
     cmd = _verbatim_guard(cmd, utterance)
     cmd = _quote_balance_guard(cmd)
+    # output-side existence check LAST: every repair has had its
+    # chance; whatever single bare word remains must exist on this
+    # box or it is a hallucinated name
+    cmd = _bare_tool_guard(cmd, utterance)
     return cmd
 
 

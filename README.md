@@ -288,7 +288,7 @@ to skip audit in a room where a command can reimage a target.
 
 **Tested live: pytest suite 150/150 (unit + live battery), runtime-verified** (safe
 answers executed for real; destructive flagged rc=3; out-of-scope
-UNKNOWN rc=2). The seeded 527-utterance fuzz corpus runs through the
+UNKNOWN rc=2). The seeded 529-utterance fuzz corpus runs through the
 real engine path against an invariant oracle — sweep lineage across
 repair rounds: 89 → 61 → 34 → 8 → **0 violations**, zero gate errors.
 Warm latency ~0.1–0.6s per request via the gate; cold

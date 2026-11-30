@@ -891,3 +891,47 @@ class TestRound4Repairs:
     def test_port_correct_ss_passes(self, smn):
         cmd = "ss -tlnp | grep :22"
         assert smn._port_repair(cmd, "what runs on port 22") == cmd
+
+
+class TestSshConfigRepairAndBareToolGuard:
+    """11-30 live receipts: 'Can you show the configured servers in
+    our SSH config?' refused twice, then 'Show the sshconfig.'
+    typed the hallucinated binary `sshconfig` (zsh: command not
+    found). Grounded object is the FILE; output side gets an
+    existence guard."""
+
+    def test_ssh_config_questions_cat_the_file(self, smn, tmp_path,
+                                               monkeypatch):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        (tmp_path / ".ssh").mkdir()
+        (tmp_path / ".ssh" / "config").write_text("Host bastion\n")
+        for utt in (
+                "Can you show the configured servers in our SSH config?",
+                "Show the sshconfig.",
+                "show the ssh config",
+                "list the hosts in the ssh config"):
+            assert smn.finalize("sshconfig", utt) == "cat ~/.ssh/config"
+
+    def test_ssh_config_missing_unknown(self, smn, tmp_path,
+                                         monkeypatch):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        out = smn.finalize("cat ~/.ssh/config", "show the ssh config")
+        assert out.upper().startswith("UNKNOWN")
+
+    def test_ssh_non_config_untouched(self, smn):
+        cmd = "ssh bastion"
+        assert smn.finalize(cmd, "connect to the bastion over ssh") == cmd
+
+    def test_hallucinated_bare_name_refused(self, smn):
+        out = smn.finalize("zimbat9q", "run zimbat9q")
+        assert out.upper().startswith("UNKNOWN")
+
+    def test_guard_passes_real_and_repaired_names(self, smn):
+        # installed, builtin, multi-word, path form, respell target
+        assert smn._bare_tool_guard("date", "x") == "date"
+        assert smn._bare_tool_guard("cd", "x") == "cd"
+        assert smn._bare_tool_guard("echo hi", "x") == "echo hi"
+        assert smn._bare_tool_guard("./smn", "x") == "./smn"
+        assert smn._bare_tool_guard("k9s", "x") == "k9s"
+        out = smn._bare_tool_guard("sshconfig", "x")
+        assert out.upper().startswith("UNKNOWN")
