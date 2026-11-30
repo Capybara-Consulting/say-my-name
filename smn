@@ -538,6 +538,20 @@ def _view_clause_repair(cmd, utterance, tools=None):
             sys.stderr.write("view-clause repair (verbatim): %r -> %r\n"
                              % (cmd, fixed))
             return fixed
+    # the model answered the locate form ('which X') for a view ask —
+    # sweep #9: 'show me the basicswap-bash script which is used to
+    # run the dex' drew `which basicswap-bash`. A view-clause ask
+    # wants the file on screen, not its path. Locate questions never
+    # reach here: they fail the script/file-clause gate above.
+    m = re.match(r"^which\s+(\S+)$", cmd.strip())
+    if m:
+        exact = tools.get(_norm_name(
+            re.sub(r"\.(sh|py)$", "", m.group(1))))
+        if exact:
+            fixed = "less $(which %s)" % exact
+            sys.stderr.write("view-clause repair (locate form): %r -> %r\n"
+                             % (cmd, fixed))
+            return fixed
     return cmd
 
 
@@ -933,6 +947,48 @@ def _cd_case_repair(cmd, cwd=None):
         sys.stderr.write("cd-case repair: %r -> %r\n" % (cmd, real))
         return real
     return cmd
+
+
+def _cd_recovery(utterance, cwd):
+    """When the model REFUSES a clear movement ask, the repair chain
+    never runs — every repair early-outs on UNKNOWN. Sweeps #8/#9:
+    'enter the terminal command lane repository' refused
+    intermittently (variance) and nothing recovered it. Movement
+    intent is utterance-detectable: resolve the target with the same
+    desc/leaf machinery cd-target uses and answer cd <path>. Home
+    and up have fixed answers. Ambiguous or non-movement asks
+    return None — the refusal stands (honest)."""
+    if re.search(r"\b(home)\b", utterance, re.I) and re.search(
+            r"\b(go|cd|change|switch|move|navigate|jump)\b",
+            utterance, re.I):
+        return "cd ~"
+    if re.search(r"\b(go|cd)\s+(back|up)\b|\b(parent)\s+directory\b",
+                 utterance, re.I):
+        return "cd .."
+    if not re.search(r"\b(enter|go|jump|switch|move|change|navigate|"
+                     r"cd)\b", utterance, re.I):
+        return None
+    base = re.search(r"(?:into|enter|inside|to)\s+(?:the\s+)?(.+?)\s*$",
+                     utterance, re.I)
+    if not base:
+        return None
+    desc = re.sub(r"\s+(directory|folder|repo(?:sitory)?|project|"
+                  r"lane)$", "", base.group(1).strip(), flags=re.I)
+    if not desc:
+        return None
+    cwd = cwd or os.getcwd()
+    raw = [(_desc_score(d, desc), d) for d in _desc_candidates(cwd)]
+    cands = [(s, d, _leaf_hits(d, desc)) for s, d in raw]
+    cands = [c for c in cands
+             if ((c[0] >= 8 and c[2] >= 1) or _leaf_cov((c[0], c[1]), desc))]
+    cands.sort(key=lambda c: (-c[2], -c[0], len(c[1])))
+    if not cands:
+        return None
+    # require a clear winner — ambiguity keeps the refusal
+    if (len(cands) > 1 and cands[1][2] == cands[0][2]
+            and cands[1][0] >= cands[0][0]):
+        return None
+    return "cd " + cands[0][1]
 
 
 def _cd_target_repair(cmd, utterance, cwd=None):
@@ -1501,6 +1557,14 @@ def main():
             if repaired != utterance:
                 sys.stderr.write("homophone retry: %r\n" % repaired)
                 cmd, dt = call(repaired, card, temp)
+        if cmd.upper().startswith("UNKNOWN"):
+            # a refused movement ask still has a resolvable target —
+            # sweeps #8/#9: 'enter the terminal command lane
+            # repository' refused intermittently (model variance)
+            rec = _cd_recovery(utterance, cwd)
+            if rec:
+                sys.stderr.write("cd recovery: %r\n" % rec)
+                cmd = rec
         # deterministic post-processing on every model answer:
         # snap respellings, repair the known flip classes
         cmd = finalize(cmd, utterance, cwd)

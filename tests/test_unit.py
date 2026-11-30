@@ -943,15 +943,48 @@ class TestRound1130Battery:
     services), bracket balance, mumble generalization, witch/which
     determinism, btop corpus doctrine."""
 
-    TOOLS = {"k9s": "k9s", "kasm": "kasm", "jarvis": "jarvis",
-             "a100-session": "a100-session",
-             "basicswap-bash": "basicswap-bash"}
+    _RAW_TOOLS = ["k9s", "kasm", "jarvis", "a100-session",
+                  "basicswap-bash"]
 
     @pytest.fixture()
     def tools(self, smn, monkeypatch):
-        monkeypatch.setattr(smn, "_tool_names",
-                            lambda: dict(self.TOOLS))
-        return self.TOOLS
+        t = {smn._norm_name(n): n for n in self._RAW_TOOLS}
+        monkeypatch.setattr(smn, "_tool_names", lambda: dict(t))
+        return t
+
+    # ---- cd recovery on model refusal ----
+    def test_cd_recovery_repo(self, smn, tmp_path):
+        (tmp_path / "Code" / "terminal-command-lane").mkdir(parents=True)
+        (tmp_path / "Code" / "event-alpha").mkdir(parents=True)
+        (tmp_path / "ai-training").mkdir()
+        assert smn._cd_recovery(
+            "enter the terminal command lane repository",
+            str(tmp_path)) == "cd Code/terminal-command-lane"
+
+    def test_cd_recovery_home_and_up(self, smn):
+        assert smn._cd_recovery("go to the home directory", "/x") == "cd ~"
+        assert smn._cd_recovery("go back a directory", "/x") == "cd .."
+
+    def test_cd_recovery_declines_non_movement(self, smn):
+        assert smn._cd_recovery("the weather today", "/tmp") is None
+        assert smn._cd_recovery("what's in my path", "/tmp") is None
+
+    # ---- view-clause: locate-form answer flips to the view form ----
+    def test_view_clause_locate_form(self, smn, tools):
+        assert smn._view_clause_repair(
+            "which basicswap-bash",
+            "show me the basicswap-bash script which is used to run "
+            "the dex") == "less $(which basicswap-bash)"
+
+    def test_locate_ask_not_flipped(self, smn, tools):
+        cmd = "which basicswap-bash"
+        assert smn._view_clause_repair(
+            cmd, "which is the basicswap-bash") == cmd
+
+    def test_view_clause_verbatim_branch_intact(self, smn, tools):
+        utt = "open the basicswap-bash script that is used to run the dex"
+        out = smn._view_clause_repair(utt, utt)
+        assert out == "less $(which basicswap-bash)"
 
     # ---- exact-ref must preserve surrounding punctuation ----
     def test_exact_ref_respell_keeps_paren(self, smn, tools):
