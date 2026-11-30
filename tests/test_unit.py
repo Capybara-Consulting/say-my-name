@@ -1006,6 +1006,34 @@ class TestRound1130Battery:
         assert smn._version_snap_repair(
             "python3.11", "open the ruby terminal") == "python3.11"
 
+    # ---- launch-snap: fan-noise receipts ----
+    def test_launch_snap_canines(self, smn, tools):
+        assert smn._launch_snap_repair(
+            "canines", "Open canines.ccl") == "k9s"
+        assert smn._launch_snap_repair(
+            "UNKNOWN", "open canines") == "k9s"
+        assert smn._launch_snap_repair(
+            "kube dashboard", "Open up Kubernetes dashboard.") == "k9s"
+
+    def test_launch_snap_already_correct(self, smn, tools):
+        assert smn._launch_snap_repair(
+            "k9s", "pull up kay nines") == "k9s"
+        cmd = "k9s -n smn"
+        assert smn._launch_snap_repair(cmd, "launch kay nines") == cmd
+
+    def test_launch_snap_file_nouns_exempt(self, smn, tools):
+        # view intent: the view-clause lane owns these
+        cmd = "less $(which basicswap-bash)"
+        assert smn._launch_snap_repair(
+            cmd, "open the basicswap-bash script") == cmd
+
+    def test_launch_snap_no_verb_no_tool(self, smn, tools):
+        cmd = "git status"
+        assert smn._launch_snap_repair(
+            cmd, "show the current git status") == cmd
+        assert smn._launch_snap_repair(
+            cmd, "the weather outside") == cmd
+
     # ---- exact-ref must preserve surrounding punctuation ----
     def test_exact_ref_respell_keeps_paren(self, smn, tools):
         cmd = "cat $(which notes)"

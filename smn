@@ -598,6 +598,11 @@ SPOKEN_TOOL = {
     "kaynines": "k9s",
     "canines": "k9s", "canine": "k9s", "chasm": "kasm",
     "javis": "jarvis", "jervis": "jarvis", "jaris": "jarvis",
+    # Whisper's language model 'corrects' a noisy 'kay nines' into
+    # the plausible phrase — 11-30 fan-noise receipt: 'Open up
+    # Kubernetes dashboard.' drew kube dashboard (nonexistent
+    # subcommand). The respell map is where phonetic drift goes.
+    "kubernetes dashboard": "k9s",
 }
 
 
@@ -1334,6 +1339,39 @@ def _version_snap_repair(cmd, utterance):
     return cmd
 
 
+def _launch_snap_repair(cmd, utterance, tools=None):
+    """A launch-class verb plus a resolver-confident tool IS the
+    answer. 11-30 fan-noise receipts: Whisper garbled 'kay nines'
+    into 'canines.ccl' (model drew `canines` — not installed, guard
+    refused) and 'Open up Kubernetes dashboard.' (model drew
+    `kube dashboard` — a nonexistent subcommand). The resolver is
+    the ground truth for what was spoken; when it resolves a tool
+    and the ask is launch-shaped, snap. File-noun asks are excluded
+    (that is view intent, the view-clause lane); unlike every other
+    repair this one RECOVERS an UNKNOWN answer — a confident
+    resolve beats a refusal."""
+    if re.search(r"\b(script|file|code|source|config)\b",
+                 utterance, re.I):
+        return cmd
+    if not re.search(r"\b(launch|fire up|start up|pull up|open|"
+                     r"run|invoke|execute|start)\b",
+                     utterance, re.I):
+        return cmd
+    tools = tools if tools is not None else _tool_names()
+    tool = _resolve_tool_from_utterance(utterance, tools)
+    if not tool:
+        return cmd
+    if cmd and not cmd.upper().startswith("UNKNOWN"):
+        toks = cmd.split()
+        if toks:
+            bare = re.sub(r"^(\./)?", "", toks[0])
+            bare = re.sub(r"\.(sh|py)$", "", bare)
+            if _norm_name(bare) == _norm_name(tool):
+                return cmd  # already launching it
+    sys.stderr.write("launch-snap repair: %r -> %r\n" % (cmd, tool))
+    return tool
+
+
 def _witch_which_repair(cmd, utterance):
     """'witch kay nines' is a locate ask in disguise — the 11-30
     sweep drew a100-session from the card instead of answering the
@@ -1458,6 +1496,11 @@ def finalize(cmd, utterance, cwd=None):
     round-trip."""
     cmd = _snap_tool_tokens(cmd, utterance, cwd)
     cmd = _view_clause_repair(cmd, utterance)
+    # launch-snap AFTER the first view-clause pass: file-clause asks
+    # are already canonicalized to less $(which X), and the snap's
+    # file-noun gate is the second belt for view intent. Runs on
+    # UNKNOWN too — a confident resolve beats a refusal.
+    cmd = _launch_snap_repair(cmd, utterance)
     cmd = _pwd_repair(cmd, utterance)
     cmd = _ssh_config_repair(cmd, utterance)
     cmd = _witch_which_repair(cmd, utterance)
