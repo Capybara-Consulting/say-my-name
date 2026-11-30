@@ -790,6 +790,26 @@ class TestRound4Repairs:
         assert smn._mem_repair(
             "df -h", "how much disk space is free") == "df -h"
 
+    def test_cd_target_children_never_outrank_parent(self, smn, tmp_path):
+        """11-29 late receipt #2: from ~/Code, 'terminal command
+        repository' emitted cd Code/terminal-command-lane (fails: no
+        nested Code) and the 'lane directory' variant leaked
+        terminal-command-lane/docs — the path score bleeds the parent
+        into every child, and docs even OUTSCORED its parent. A
+        candidate's leaf must carry its own desc words to rank."""
+        root = tmp_path / "Code"
+        repo = root / "terminal-command-lane"
+        (repo / "docs").mkdir(parents=True)
+        (repo / "tests").mkdir()
+        assert smn._cd_target_repair(
+            "cd Code/terminal-command-lane",
+            "Now change into the terminal command repository.",
+            str(root)) == "cd terminal-command-lane"
+        assert smn._cd_target_repair(
+            "cd terminal-command-lane/docs",
+            "Now change into the terminal command lane directory.",
+            str(root)) == "cd terminal-command-lane"
+
     def test_cd_target_sibling_bleed_no_fake_tie(self, smn, tmp_path):
         """11-29 late live receipt: 'change into the code directory'
         from ~ emitted the history-hot deep path because Code/yay and

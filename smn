@@ -634,6 +634,20 @@ def _cov_hit(cand):
     return bool(name) and cand[0] >= len(name)
 
 
+def _leaf_hits(d, desc):
+    """Desc words the candidate's OWN leaf contributes. The path-string
+    score bleeds the parent into every child (terminal-command-lane/docs
+    scores like — or above — terminal-command-lane), so a child only
+    ranks when its own name carries describing words; ranking is
+    (-leaf_hits, -score, length): deepest evidence first, shallowest
+    path on ties."""
+    leaf = _norm_name(d.split("/")[-1])
+    words = [w.replace("-", "") for w in
+             re.findall(r"[a-z0-9][a-z0-9-]*", desc.lower())
+             if len(w) >= 3]
+    return sum(1 for w in words if w in leaf)
+
+
 def _leaf_cov(cand, desc):
     """True leaf coverage: the candidate's OWN leaf name — not its
     parent's, which _desc_score's path-string scoring bleeds into
@@ -921,21 +935,25 @@ def _cd_target_repair(cmd, utterance, cwd=None):
             utterance, re.I)
         if base:
             desc = base.group(1)
-            cands = [(_desc_score(d, desc), d)
-                     for d in _desc_candidates(cwd)]
-            # leaf coverage gates the short-score lane: parent-name
-            # bleed gave every child of Code the same score as Code,
-            # and the resulting fake tie let history-steered answers
-            # through as "ambiguous"
+            raw = [(_desc_score(d, desc), d)
+                   for d in _desc_candidates(cwd)]
+            # leaf evidence gates ranking: the path score bleeds the
+            # parent into every child, so a child only outranks its
+            # parent when its OWN name carries desc words
+            cands = [(s, d, _leaf_hits(d, desc)) for s, d in raw]
             cands = [c for c in cands
-                     if c[0] >= 8 or _leaf_cov(c, desc)]
-            cands.sort(key=lambda c: (-c[0], len(c[1])))
+                     if ((c[0] >= 8 and c[2] >= 1)
+                         or _leaf_cov((c[0], c[1]), desc))]
+            cands.sort(key=lambda c: (-c[2], -c[0], len(c[1])))
             exists = os.path.isdir(tp)
             if cands:
-                cov0 = _cov_hit(cands[0])
+                cov0 = _cov_hit((cands[0][0], cands[0][1]))
                 tie_bad = (len(cands) > 1
+                           and cands[1][2] >= cands[0][2]
                            and cands[1][0] >= cands[0][0] - 2
-                           and not (cov0 and not _leaf_cov(cands[1], desc))
+                           and not (cov0
+                                    and not _leaf_cov(
+                                        (cands[1][0], cands[1][1]), desc))
                            and cands[1][1].split("/")[-1]
                            != cands[0][1].split("/")[-1])
                 own = (_desc_score(os.path.basename(tp.rstrip("/")),
