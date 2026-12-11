@@ -392,7 +392,7 @@ other window → transcript verbatim, so prose dictation into chat boxes
 is never lane'd. Keep one pure-verbatim key as the escape hatch for
 prose-into-terminal (commit messages).
 
-GitHub publication: live (private) under the Capybara Consulting org
+GitHub publication: live (public) under the Capybara Consulting org
 as **say-my-name**; the sanitization pass (strip hostnames, usernames,
 house paths/vocabulary; homophone example genericized to `grep` in the
 public prompt) runs at cut time — this dev README still names house
@@ -402,3 +402,11 @@ Roadmap after validation: System 1 Jev-style router tier (grammar-locked
 small model deciding intent/safety/route-up), probe-head router per
 the AnyJev recipe. ~~Voice trigger~~ **done** — see the voice-path
 section above.
+
+---
+
+## Built by
+
+[Capybara Consulting](https://capybaraconsulting.agency) — calm
+engineering for AI, security, and infrastructure. We write up the
+field work at [Field Notes](https://capybaraconsulting.agency/blog/).
