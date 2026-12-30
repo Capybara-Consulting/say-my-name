@@ -323,6 +323,13 @@ COMMON = {"which", "grep", "find", "kill", "cat", "tail", "head", "less",
           "ls", "df", "du", "git", "docker", "ssh", "curl", "wget", "sort",
           "uniq", "wc", "sed", "awk", "ps", "free", "ip", "ss", "man"}
 
+# Non-English app names that are real executables but carry no digit
+# or hyphen — the existence fallback's English-word floor must not
+# block them. Receipt-driven (12-11 sweep: 'can you pull up htop'
+# drew k9s because the floor blocked the resolve and the model
+# substituted its card-favorite). Extend only with a live failure.
+PATH_APPS = {"htop", "btop", "iftop", "atop", "ntop"}
+
 
 def _normalize(utterance):
     """Voice transcripts arrive sentence-cased with trailing punctuation;
@@ -386,6 +393,15 @@ WHISPER_CONFUSIONS = {
     "eggs": "exit",
     "witch": "which",
     "witchchasm": "which kasm",
+    # 12-11 receipts (fire.log 18:00): 'cat' arrived as 'Kat' in
+    # command position (skeleton 'kt' vs 'ct' — unbridgeable), and the
+    # *arr service name 'bazarr' arrived as 'Bazaar'/'bizarre'
+    # (whisper's language model rewrites the odd name into a real word).
+    "kat": "cat",
+    "bazaar": "bazarr",
+    "bizarre": "bazarr",
+    "bazar": "bazarr",
+    "bazzarr": "bazarr",
 }
 
 
@@ -414,6 +430,117 @@ def homophone_repair(utterance, card):
         else:
             out.append(w)
     return " ".join(out)
+
+
+# Words that never carry the service name in a credentials ask: the
+# distinctive token is the one that matches a filename ('bazarr' in
+# bazarr-creds.txt); these are the noun/verb scaffolding around it.
+SECRET_STOP = {
+    "the", "and", "for", "from", "with", "underneath", "under", "hidden",
+    "directory", "directories", "dir", "folder", "file", "files", "secret",
+    "secrets", "credential", "credentials", "creds", "cat", "show",
+    "shows", "display", "view", "read", "print", "see", "dump", "look",
+    "give", "me", "my", "our", "text", "content", "contents", "list",
+    "find", "open", "what", "whats", "which", "where",
+}
+
+
+def _secret_file_command(utterance):
+    """'cat/show the <name> credentials in the (hidden) secrets
+    directory' resolves the file itself, deterministically, before the
+    model is ever consulted. Receipts 12-11 (fire.log 18:00): 'Kat the
+    credentials for Bazaar underneath the hidden secrets directory.'
+    and 'Show the bizarre credentials in the secrets directory.' both
+    fell back verbatim rc=2 — the card can NEVER carry a .secrets path
+    (SECRETISH keeps those lines out of history), so the model has no
+    evidence for the filename and must invent one. The box's own
+    spelling of the name lives in the directory listing: respell the
+    confusions (kat->cat, bazaar->bazarr), require the noun pair
+    (credentials + secrets directory), a view verb, and exactly ONE
+    file the remaining distinctive words name. Ambiguity or a miss
+    declines — UNKNOWN is honest."""
+    low = utterance.lower()
+    if not re.search(r"\b(credential|credentials|creds)\b", low):
+        return None
+    if not re.search(r"\bsecrets?\b", low):
+        return None
+    if not re.search(r"\b(directory|directories|dir|folder|file)\b", low):
+        return None
+    words = [WHISPER_CONFUSIONS.get(w, w) for w in low.split()]
+    respelled = " ".join(words)
+    if not re.search(r"\b(cat|show|display|view|read|print|see|dump|"
+                     r"look at)\b", respelled):
+        return None
+    d = os.environ.get("SMN_SECRETS_DIR") or os.path.expanduser("~/.secrets")
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return None
+    content = [w.strip(string.punctuation) for w in words]
+    matches = _secret_matches(words, names)
+    if len(matches) != 1:
+        return None
+    name = matches.pop()
+    shown = "~/.secrets" if d == os.path.expanduser("~/.secrets") else d
+    cmd = "cat %s/%s" % (shown, name)
+    sys.stderr.write("secrets-file resolve: %r -> %r\n" % (utterance, cmd))
+    return cmd
+
+
+def _secret_matches(words, names):
+    """Files whose norm-name carries one of the words — scaffolding
+    filtered by SECRET_STOP, length floor 4 both ways."""
+    content = [w.strip(string.punctuation) for w in words]
+    content = [w for w in content
+               if len(w) >= 4 and w not in SECRET_STOP]
+    matches = set()
+    for name in names:
+        nn = _norm_name(name)
+        if len(nn) < 4:
+            continue
+        for w in content:
+            nw = _norm_name(w)
+            if nw and (nw in nn or nn in nw):
+                matches.add(name)
+                break
+    return matches
+
+
+def _secrets_path_repair(cmd, utterance):
+    """A credentials ask answered with a cat of an INVENTED secrets
+    path (12-11 probe receipt: 'cat the router credentials in the
+    secrets directory' drew 'cat <cwd>/secrets/router_credentials.txt')
+    — the model has no .secrets evidence, so any filename it emits is
+    invented. Snap to the one real file the utterance names, or
+    degrade to UNKNOWN: an invented path to secrets must never reach
+    the prompt."""
+    if not cmd or cmd.upper().startswith("UNKNOWN"):
+        return cmd
+    low = utterance.lower()
+    if not re.search(r"\b(credential|credentials|creds)\b", low):
+        return cmd
+    m = re.match(r"^(cat|head|tail|less)\s+(\S*secret\S*)\s*$",
+                 cmd.strip())
+    if not m:
+        return cmd
+    target = os.path.expanduser(m.group(2))
+    if os.path.exists(target):
+        return cmd  # a real path the model got right — keep it
+    d = os.environ.get("SMN_SECRETS_DIR") or os.path.expanduser("~/.secrets")
+    try:
+        names = os.listdir(d)
+    except OSError:
+        names = []
+    matches = _secret_matches(
+        [WHISPER_CONFUSIONS.get(w, w) for w in low.split()], names)
+    if len(matches) == 1:
+        name = matches.pop()
+        shown = "~/.secrets" if d == os.path.expanduser("~/.secrets") else d
+        fixed = "cat %s/%s" % (shown, name)
+        sys.stderr.write("secrets-path repair: %r -> %r\n" % (cmd, fixed))
+        return fixed
+    sys.stderr.write("secrets-path repair: invented path %r\n" % cmd)
+    return "UNKNOWN (invented secrets path; ask names no unique file)"
 
 
 def _norm_name(s):
@@ -603,6 +730,10 @@ SPOKEN_TOOL = {
     # Kubernetes dashboard.' drew kube dashboard (nonexistent
     # subcommand). The respell map is where phonetic drift goes.
     "kubernetes dashboard": "k9s",
+    # spoken digit expansion of a launch-critical tool (12-11 sweep:
+    # 'run the a one hundred script' refused — the model cannot
+    # transliterate spoken digits into tool names reliably)
+    "a one hundred": "a100",
 }
 
 
@@ -637,8 +768,11 @@ def _resolve_tool_from_utterance(utterance, tools=None):
         # is a REAL executable (k9s lives in /usr/bin, which the card
         # skips). Digit-or-hyphen required — plain English words are
         # never tool references, and /usr/bin is full of them ('which',
-        # 'fire', 'file' all exist and all hijacked repairs once).
-        if len(w) >= 3 and re.search(r"[\d-]", w) and shutil.which(w):
+        # 'fire', 'file' all exist and all hijacked repairs once) —
+        # PATH_APPS names the non-English exceptions.
+        if (len(w) >= 3
+                and (re.search(r"[\d-]", w) or w in PATH_APPS)
+                and shutil.which(w)):
             return w
     return None
 
@@ -705,13 +839,21 @@ def _mem_repair(cmd, utterance):
     """'how much memory is free' answered with df — RAM and disk are
     different questions with different tools (the sweep's mem class).
     Memory questions answered with df canonicalize to free -h; real
-    free answers and disk questions pass through untouched."""
-    if not re.search(r"\b(memory|ram|mem)\b", utterance, re.I):
+    free answers and disk questions pass through untouched. Mirror
+    (12-11 battery flake, 2 of 3 samples): a DISK question answered
+    'free' canonicalizes to df -h — the confusion runs both ways and
+    neither direction may ride sampling luck."""
+    if re.search(r"\b(memory|ram|mem)\b", utterance, re.I):
+        if re.match(r"^df\b", cmd.strip()):
+            sys.stderr.write("mem repair: %r -> %r\n" % (cmd, "free -h"))
+            return "free -h"
         return cmd
-    if not re.match(r"^df\b", cmd.strip()):
-        return cmd
-    sys.stderr.write("mem repair: %r -> %r\n" % (cmd, "free -h"))
-    return "free -h"
+    if (re.search(r"\b(disk|disks|filesystem|file system|storage|"
+                  r"drive|space)\b", utterance, re.I)
+            and re.match(r"^free\b", cmd.strip())):
+        sys.stderr.write("mem repair (disk): %r -> %r\n" % (cmd, "df -h"))
+        return "df -h"
+    return cmd
 
 
 def _locate_flip_repair(cmd, utterance, tools=None):
@@ -901,14 +1043,18 @@ def _prose_guard(cmd, utterance):
 
 def _verbatim_guard(cmd, utterance):
     """A model that returns the request itself as the 'command' has no
-    answer. Six-plus words surviving every repair verbatim is prose
-    headed for the shell — degrade to UNKNOWN. Short echoes ('ls' for
-    'ls', 'git status') are legitimate and pass."""
+    answer. Verbatim prose headed for the shell — degrade to UNKNOWN.
+    Short echoes ('ls' for 'ls', 'git status') are legitimate and
+    pass. A 4+-word answer that is a word-PREFIX of the request is
+    an echo even truncated — 12-11 sweep: 'show me the
+    basicswap-bash script which is used to run the dex' answered
+    the five-word prefix verbatim at rc=0 (it would have typed)."""
     if not cmd or cmd.upper().startswith("UNKNOWN"):
         return cmd
-    if (len(cmd.split()) >= 6
-            and " ".join(cmd.split()).lower()
-            == " ".join(utterance.split()).lower()):
+    cwords = cmd.split()
+    if (len(cwords) >= 4
+            and " ".join(cwords).lower()
+            == " ".join(utterance.split()[:len(cwords)]).lower()):
         sys.stderr.write("verbatim guard: %r\n" % cmd)
         return "UNKNOWN (request echoed verbatim)"
     return cmd
@@ -1409,12 +1555,21 @@ def _launch_snap_repair(cmd, utterance, tools=None):
     `kube dashboard` — a nonexistent subcommand). The resolver is
     the ground truth for what was spoken; when it resolves a tool
     and the ask is launch-shaped, snap. File-noun asks are excluded
-    (that is view intent, the view-clause lane); unlike every other
+    only for VIEW verbs or a relative clause (that is view intent,
+    the view-clause lane) — a RUN verb + file noun is still a run:
+    12-11 sweep, 'invoke the jarv is script' refused because the
+    blanket file-noun exemption ate the recovery. Unlike every other
     repair this one RECOVERS an UNKNOWN answer — a confident
     resolve beats a refusal."""
-    if re.search(r"\b(script|file|code|source|config)\b",
+    if re.search(r"(that|which)\s+(is|are)\s+used\s+to",
                  utterance, re.I):
-        return cmd
+        return cmd  # description clause = view intent (view-clause lane)
+    if (re.search(r"\b(script|file|code|source|config)\b",
+                  utterance, re.I)
+            and not re.search(r"\b(invoke|run|running|execute|exec|"
+                              r"start|launch|fire up)\b",
+                              utterance, re.I)):
+        return cmd  # file noun + view verb = view intent (view-clause lane)
     if not re.search(r"\b(launch|fire up|start up|pull up|open|"
                      r"run|invoke|execute|start)\b",
                      utterance, re.I):
@@ -1479,6 +1634,20 @@ def _launch_snap_repair(cmd, utterance, tools=None):
             bare = re.sub(r"^(\./)?", "", toks[0])
             bare = re.sub(r"\.(sh|py)$", "", bare)
             if _norm_name(bare) == _norm_name(tool):
+                # respell-echo arg: the model appended one of the
+                # SPOKEN phrase's own words as a bogus argument
+                # ('k9s dashboard' from 'Open up Kubernetes
+                # dashboard.' — 12-11 sweep; 'dashboard' is part of
+                # the spoken name, never a subcommand)
+                if len(toks) == 2:
+                    low = utterance.lower()
+                    for phrase, key in SPOKEN_TOOL.items():
+                        if key == tool and phrase in low:
+                            if toks[1].lower() in phrase.split():
+                                sys.stderr.write(
+                                    "respell-arg strip: %r -> %r\n"
+                                    % (cmd, tool))
+                                return tool
                 return cmd  # already launching it
             if from_history and shutil.which(bare):
                 # the model already named an installed tool — card
@@ -1662,6 +1831,7 @@ def finalize(cmd, utterance, cwd=None):
     cmd = _view_clause_repair(cmd, utterance)
     cmd = _launch_confusion_repair(cmd, utterance)
     cmd = _version_snap_repair(cmd, utterance)
+    cmd = _secrets_path_repair(cmd, utterance)
     cmd = _prose_guard(cmd, utterance)
     cmd = _verbatim_guard(cmd, utterance)
     cmd = _quote_balance_guard(cmd)
@@ -1752,6 +1922,11 @@ def main():
     # name runs it — no model call, no sampling luck on verbless
     # fragments ("Demo record." -> demo-record)
     direct = _direct_tool(utterance)
+    if not direct:
+        # credentials ask: the model can never know a .secrets filename
+        # (SECRETISH keeps those paths out of the card) — the live
+        # directory listing is the dictionary (12-11 receipts)
+        direct = _secret_file_command(utterance)
     dt = 0.0
     if direct:
         cmd = direct
@@ -1794,7 +1969,7 @@ def main():
         sys.exit(3)
     print(cmd)
     if direct:
-        sys.stderr.write("(direct — deterministic tool-name match, no model call)\n")
+        sys.stderr.write("(direct — deterministic match, no model call)\n")
     else:
         sys.stderr.write("(%.1fs via %s)\n" % (
             dt, os.environ.get("SMN_MODEL") or cfg.get("model") or DEFAULT_MODEL))

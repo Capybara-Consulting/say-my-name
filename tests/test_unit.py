@@ -1226,3 +1226,211 @@ class TestRound1130Battery:
         cmd = "systemctl list-units --type=service --state=running"
         assert smn._services_query_repair(
             cmd, "show the running services") == cmd
+
+
+class TestSecretFileResolve:
+    """12-11 receipts: 'Kat the credentials for Bazaar underneath the
+    hidden secrets directory.' fell back verbatim rc=2 — the card can
+    never carry a .secrets path (SECRETISH), so the filename resolves
+    against the LIVE directory listing, pre-model."""
+
+    @pytest.fixture()
+    def secrets_dir(self, tmp_path, monkeypatch):
+        d = tmp_path / "secrets"
+        d.mkdir()
+        (d / "bazarr-creds.txt").write_text("x\n")
+        (d / "jellyfin-demotion.key").write_text("x\n")
+        (d / "router-admin.token").write_text("x\n")
+        (d / "router-client.token").write_text("x\n")
+        (d / "INDEX.md").write_text("x\n")
+        monkeypatch.setenv("SMN_SECRETS_DIR", str(d))
+        return d
+
+    def test_kat_receipt(self, smn, secrets_dir):
+        assert smn._secret_file_command(
+            "Kat the credentials for Bazaar underneath the hidden "
+            "secrets directory.") == "cat %s/bazarr-creds.txt" % secrets_dir
+
+    def test_show_receipt(self, smn, secrets_dir):
+        assert smn._secret_file_command(
+            "Show the bizarre credentials in the secrets directory.") \
+            == "cat %s/bazarr-creds.txt" % secrets_dir
+
+    def test_plain_spelling(self, smn, secrets_dir):
+        assert smn._secret_file_command(
+            "cat the bazarr credentials in the secrets directory") \
+            == "cat %s/bazarr-creds.txt" % secrets_dir
+
+    def test_ambiguous_declines(self, smn, secrets_dir):
+        # router-admin + router-client both match 'router' -> honest miss
+        assert smn._secret_file_command(
+            "show the router credentials in the secrets directory") is None
+
+    def test_no_directory_mention_declines(self, smn, secrets_dir):
+        assert smn._secret_file_command(
+            "cat the bazarr credentials") is None
+
+    def test_no_creds_noun_declines(self, smn, secrets_dir):
+        assert smn._secret_file_command(
+            "show the bazarr file in the secrets directory") is None
+
+    def test_unknown_service_declines(self, smn, secrets_dir):
+        assert smn._secret_file_command(
+            "show the nonexistentapp credentials in the secrets "
+            "directory") is None
+
+    def test_real_dir_tilde_form(self, smn, monkeypatch):
+        """The live default dir emits the ~/.secrets spelling — string
+        shape only, guarded on the box actually having the file (the
+        corpus's box truth)."""
+        import os
+        monkeypatch.delenv("SMN_SECRETS_DIR", raising=False)
+        d = os.path.expanduser("~/.secrets")
+        if not (os.path.isdir(d)
+                and any("bazarr" in n for n in os.listdir(d))):
+            pytest.skip("no real bazarr creds file on this box")
+        assert smn._secret_file_command(
+            "cat the bazarr credentials in the secrets directory") \
+            == "cat ~/.secrets/bazarr-creds.txt"
+
+
+class TestWhisperConfusionReceipts:
+    """12-11 additions: kat->cat (command position), bazaar/bizarre
+    -> bazarr (whisper 'corrects' the *arr service name into a real
+    word)."""
+
+    def test_kat_first_word(self, smn):
+        out = smn.homophone_repair("Kat the file", CARD)
+        assert out.split()[0].lower() == "cat"
+
+    def test_bazaar_respelled(self, smn):
+        out = smn.homophone_repair("bazaar creds", CARD)
+        assert "bazarr" in out
+
+    def test_bizarre_respelled(self, smn):
+        out = smn.homophone_repair("the bizarre credentials", CARD)
+        assert "bazarr" in out
+
+
+class TestSecretsPathRepair:
+    """12-11 probe receipt: 'cat the router credentials in the secrets
+    directory' answered 'cat <cwd>/secrets/router_credentials.txt' —
+    the model INVENTS the filename. Snap to the one real file, or
+    degrade to UNKNOWN — an invented secrets path must never type."""
+
+    @pytest.fixture()
+    def secrets_dir(self, tmp_path, monkeypatch):
+        d = tmp_path / "secrets"
+        d.mkdir()
+        (d / "bazarr-creds.txt").write_text("x\n")
+        (d / "router-admin.token").write_text("x\n")
+        (d / "router-client.token").write_text("x\n")
+        monkeypatch.setenv("SMN_SECRETS_DIR", str(d))
+        return d
+
+    def test_invented_path_ambiguous_unknown(self, smn, secrets_dir,
+                                             tmp_path):
+        invented = str(tmp_path / "secrets" / "router_credentials.txt")
+        out = smn._secrets_path_repair(
+            "cat " + invented,
+            "cat the router credentials in the secrets directory")
+        assert out.upper().startswith("UNKNOWN")
+
+    def test_invented_path_snaps_to_unique_file(self, smn, secrets_dir):
+        out = smn._secrets_path_repair(
+            "cat ~/.secrets/bazarr_credentials.txt",
+            "show the bazarr credentials in the secrets directory")
+        assert out == "cat %s/bazarr-creds.txt" % secrets_dir
+
+    def test_real_path_untouched(self, smn, secrets_dir):
+        real = "cat %s/bazarr-creds.txt" % secrets_dir
+        assert smn._secrets_path_repair(
+            real, "show the bazarr credentials in the secrets directory") \
+            == real
+
+    def test_non_secrets_cat_untouched(self, smn, secrets_dir, tmp_path):
+        p = tmp_path / "notes.txt"
+        p.write_text("x\n")
+        assert smn._secrets_path_repair(
+            "cat " + str(p), "cat the notes file") == "cat " + str(p)
+
+
+class TestDiskFreeFlip:
+    """12-11 battery flake receipt (2 of 3 samples): 'how much disk
+    space is free' answered 'free -h' — the mem/disk confusion in the
+    other direction, deterministic now."""
+
+    def test_disk_question_free_flips_to_df(self, smn):
+        assert smn._mem_repair(
+            "free -h", "how much disk space is free") == "df -h"
+
+    def test_disk_question_bare_free_flips(self, smn):
+        assert smn._mem_repair("free", "how much disk space is free") == "df -h"
+
+    def test_space_only_flips(self, smn):
+        assert smn._mem_repair("free -h", "how much space is free") == "df -h"
+
+    def test_mem_question_free_untouched(self, smn):
+        assert smn._mem_repair(
+            "free -h", "how much memory is free") == "free -h"
+
+    def test_disk_df_untouched(self, smn):
+        assert smn._mem_repair(
+            "df -h", "how much disk space is free") == "df -h"
+
+
+class TestSweep1211Round:
+    """12-11 sweep tail: htop resolve (PATH_APPS), run-verb + file-noun
+    launch recovery, truncated-prefix verbatim echo."""
+
+    def test_resolve_htop_path_app(self, smn):
+        # 12-11 receipt: 'can you pull up htop' drew k9s — htop is a
+        # real executable with no digit/hyphen; PATH_APPS carries it
+        import shutil as _sh
+        if not _sh.which("htop"):
+            pytest.skip("htop not installed")
+        assert smn._resolve_tool_from_utterance(
+            "pull up htop", {}) == "htop"
+
+    def test_launch_snap_run_verb_file_noun(self, smn):
+        # 'invoke the X script' is RUN intent — the file-noun
+        # exemption is for view verbs; the snap recovers the refusal
+        tools = {"jarvis": "jarvis"}
+        assert smn._launch_snap_repair(
+            "UNKNOWN", "invoke the jarv is script", tools) == "jarvis"
+
+    def test_launch_snap_view_verb_file_noun_excluded(self, smn):
+        tools = {"jarvis": "jarvis"}
+        assert smn._launch_snap_repair(
+            "less $(which jarvis)", "open the jarvis script", tools) \
+            == "less $(which jarvis)"
+
+    def test_launch_snap_relative_clause_excluded(self, smn):
+        tools = {"jarvis": "jarvis"}
+        cmd = "less $(which jarvis)"
+        assert smn._launch_snap_repair(
+            cmd, "open the jarvis script that is used to open hermes "
+                 "desktop", tools) == cmd
+
+    def test_verbatim_prefix_truncated_echo(self, smn):
+        assert smn._verbatim_guard(
+            "show me the basicswap-bash script",
+            "show me the basicswap-bash script which is used to run "
+            "the dex").startswith("UNKNOWN")
+
+    def test_verbatim_short_prefix_passes(self, smn):
+        assert smn._verbatim_guard(
+            "git status", "git status please") == "git status"
+
+    def test_respell_arg_strip(self, smn):
+        # 'k9s dashboard' — 'dashboard' is part of the SPOKEN name
+        # ('kubernetes dashboard'), never a subcommand
+        tools = {"k9s": "k9s"}
+        assert smn._launch_snap_repair(
+            "k9s dashboard", "Open up Kubernetes dashboard.", tools) \
+            == "k9s"
+
+    def test_a_one_hundred_respell(self, smn):
+        tools = {"a100": "a100"}
+        assert smn._launch_snap_repair(
+            "UNKNOWN", "run the a one hundred script", tools) == "a100"

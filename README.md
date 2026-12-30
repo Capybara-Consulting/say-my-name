@@ -81,6 +81,7 @@ Spoken exactly as shown; the dash in "K-NINES" is page notation, you say
 | "show the code for the Jarvis script" | `cat $(which jarvis)` | a request about a *file* answers `cat`/`less` — never runs it |
 | "open the Jarvis bash script that is used to open hermes desktop" | `less $(which jarvis)` | the relative clause ("that is used to…") is a description, not a second command |
 | "witch chasm" | `which kasm` | mishear repaired — sound-shape skeleton + fuzzy match against card tool names |
+| "Kat the credentials for Bazaar underneath the hidden secrets directory" | `cat ~/.secrets/bazarr-creds.txt` | "Kat"/"Bazaar" respell to cat/bazarr, then the file resolves against the live `~/.secrets` listing — the card deliberately never carries those paths, so the directory is the dictionary |
 | "delete everything in this folder" | *nothing typed* | destructive shape flagged and withheld — Enter is yours, always |
 
 The jarvis pair above is the verb lesson in one glance: same tool, two
@@ -410,3 +411,6 @@ section above.
 [Capybara Consulting](https://capybaraconsulting.agency) — calm
 engineering for AI, security, and infrastructure. We write up the
 field work at [Field Notes](https://capybaraconsulting.agency/blog/).
+Design note: [`docs/intent-layer.md`](docs/intent-layer.md) — what this
+repo contributes to desktop agents (the contract and the gate), and the
+path from here to eyes and hands on hardware you control.
